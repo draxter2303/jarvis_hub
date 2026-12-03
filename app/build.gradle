@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.draxter.jarvishub'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.draxter.jarvishub'
+        minSdk 26
+        // 28 come il Diario: le stesse sorgenti si compilano anche con build.sh (SDK di base, senza Gradle)
+        targetSdk 28
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // Chiave fissa: ogni nuova APK si installa sopra la precedente senza disinstallare.
+    signingConfigs {
+        release {
+            storeFile file('jarvishub.jks')
+            storePassword 'jarvishub'
+            keyAlias 'jarvishub'
+            keyPassword 'jarvishub'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
