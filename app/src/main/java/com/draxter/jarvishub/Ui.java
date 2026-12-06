@@ -221,6 +221,103 @@ public final class Ui {
         return barBg;
     }
 
+    /** Interfaccia per i controlli a scelta. */
+    public interface OnPick { void pick(int i); }
+
+    /** Controllo segmentato "7G | 30G | 90G". */
+    public static LinearLayout segmented(Context c, String[] labels, int sel, final OnPick cb) {
+        LinearLayout r = row(c);
+        r.setBackground(box(INSET, LINE, 3, c));
+        int p = dp(c, 3);
+        r.setPadding(p, p, p, p);
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            boolean on = i == sel;
+            TextView t = text(c, labels[i], 11, on ? BG : DIM, MONO_B);
+            t.setGravity(Gravity.CENTER);
+            t.setLetterSpacing(0.08f);
+            t.setPadding(0, dp(c, 9), 0, dp(c, 9));
+            if (on) t.setBackground(box(LIME, LIME, 2, c));
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { cb.pick(idx); }
+            });
+            r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        return r;
+    }
+
+    /** Titolo di sezione fuori dai riquadri: "STORICO ─────── 12". */
+    public static LinearLayout section(Context c, String title, String right) {
+        LinearLayout r = row(c);
+        r.setPadding(dp(c, 2), dp(c, 22), dp(c, 2), dp(c, 8));
+        TextView t = text(c, title, 11, TEXT, MONO_B);
+        t.setLetterSpacing(0.14f);
+        r.addView(t);
+        View line = new View(c);
+        line.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(c, 1), 1);
+        lp.leftMargin = dp(c, 10);
+        lp.rightMargin = dp(c, 10);
+        r.addView(line, lp);
+        if (right != null) r.addView(text(c, right, 10, DIM, MONO));
+        return r;
+    }
+
+    /** Stato vuoto con titolo e spiegazione. */
+    public static LinearLayout empty(Context c, String title, String body) {
+        LinearLayout l = card(c);
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView ic = text(c, "◌", 34, MUTED, THIN);
+        ic.setGravity(Gravity.CENTER);
+        l.addView(ic);
+        TextView t = text(c, title, 17, TEXT, LIGHT);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(c, 8), 0, 0);
+        l.addView(t);
+        TextView b = note(c, body);
+        b.setGravity(Gravity.CENTER);
+        l.addView(b);
+        return l;
+    }
+
+    /** Riga di legenda: pallino colorato, nome, valore, percentuale. */
+    public static LinearLayout legend(Context c, int color, String name, String value, String pct) {
+        LinearLayout r = row(c);
+        r.setPadding(0, dp(c, 6), 0, dp(c, 6));
+        View dot = new View(c);
+        dot.setBackground(box(color, color, 5, c));
+        r.addView(dot, new LinearLayout.LayoutParams(dp(c, 8), dp(c, 8)));
+        TextView n = text(c, name, 13, TEXT, LIGHT);
+        n.setPadding(dp(c, 10), 0, 0, 0);
+        n.setSingleLine(true);
+        r.addView(n, weight(c, 1, 0));
+        r.addView(text(c, value, 12, color, MONO_B));
+        if (pct != null) {
+            TextView p = text(c, pct, 11, DIM, MONO);
+            p.setGravity(Gravity.END);
+            p.setPadding(dp(c, 8), 0, 0, 0);
+            r.addView(p, new LinearLayout.LayoutParams(dp(c, 44), ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        return r;
+    }
+
+    /** Etichetta piccola maiuscola sopra un grafico. */
+    public static TextView label(Context c, String s) {
+        TextView t = text(c, s, 10, DIM, MONO_B);
+        t.setLetterSpacing(0.12f);
+        t.setPadding(0, dp(c, 14), 0, dp(c, 6));
+        return t;
+    }
+
+    /** Indicatore di tendenza: ↗ in crescita, → stabile, ↘ in calo. */
+    public static TextView trend(Context c, int t) {
+        String s = t > 0 ? "↗ IN CRESCITA" : (t < 0 ? "↘ IN CALO" : "→ STABILE");
+        TextView v = text(c, s, 10, t > 0 ? LIME : (t < 0 ? RED : DIM), MONO_B);
+        v.setLetterSpacing(0.06f);
+        return v;
+    }
+
     // ---------------------------------------------------------------- pop-up HUD
     /** Pop-up nello stile di Jarvis: pannello scuro con bordo al neon. */
     public static final class Hud {
@@ -275,6 +372,12 @@ public final class Ui {
             t.setPadding(0, dp(a, 10), 0, 0);
             t.setTextIsSelectable(true);
             body.addView(t);
+            return this;
+        }
+
+        public Hud view(View v) {
+            LinearLayout.LayoutParams lp = lp(a, 12);
+            body.addView(v, lp);
             return this;
         }
 

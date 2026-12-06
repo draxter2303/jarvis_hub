@@ -11,8 +11,8 @@ android {
         minSdk 26
         // 28 come il Diario: le stesse sorgenti si compilano anche con build.sh (SDK di base, senza Gradle)
         targetSdk 28
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
 
     // Chiave fissa: ogni nuova APK si installa sopra la precedente senza disinstallare.

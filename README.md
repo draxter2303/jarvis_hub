@@ -28,7 +28,10 @@ Il codice è Java 8 senza librerie esterne e senza lambda, così si compila con 
 
 | File | Cosa fa |
 |---|---|
-| `MainActivity` | Dashboard: piano, studio, allenamento, invio dati, server, app collegate, fonti, registro |
+| `MainActivity` | Cinque schede con barra in basso: Oggi, Studio, Allenamento, Piano, Dati |
+| `TabToday` … `TabData` | Contenuto di ogni scheda (anelli, grafici, storici, invio dati) |
+| `History` | Storici e progressi: studio per giorno/settimana/materia, serie delle skill, record, piano vs fatto |
+| `Charts` | Grafici disegnati a mano: barre, linee, anelli, calendario a quadretti, barre a strati |
 | `DetailActivity` | Dettaglio di una fonte con il JSON grezzo |
 | `ImportActivity` | Riceve condivisioni (backup del Diario, pacchetti, file .json) |
 | `HubProvider` | `content://com.draxter.jarvishub.data`: canale di sincronizzazione per le altre app |

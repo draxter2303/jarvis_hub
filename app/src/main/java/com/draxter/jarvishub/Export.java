@@ -35,7 +35,7 @@ public final class Export {
     private Export() {}
 
     public static final String SCHEMA = "jarvis.hub/1";
-    public static final String VERSION = "1.0";
+    public static final String VERSION = "1.1";
     static final int EXPORT_EVENTS = 400;
 
     private static HandlerThread thread;
@@ -83,6 +83,7 @@ public final class Export {
         derived.put("plan", Derive.plan(store));
         derived.put("study", Derive.study(store));
         derived.put("training", Derive.training(store));
+        derived.put("history", history(store, now));
         out.put("derived", derived);
         out.put("summary_it", markdown(derived, now));
 
@@ -102,6 +103,49 @@ public final class Export {
         }
         out.put("sources", sources);
         return out;
+    }
+
+    /** Storici compatti (12 settimane, serie delle skill) per Claude e per le altre app. */
+    static JSONObject history(HubStore store, long now) throws JSONException {
+        JSONObject h = new JSONObject();
+        long[] mons = History.lastMondays(12, now);
+        JSONArray weeks = new JSONArray();
+        for (long m : mons) weeks.put(Derive.dayKey(m));
+        h.put("weeks", weeks);
+        History.Study st = History.study(store.source("focus"));
+        if (st.has) {
+            JSONArray w = new JSONArray();
+            for (long x : st.weeks(12, now)) w.put(x / 60);
+            h.put("study_min_per_week", w);
+            JSONArray d = new JSONArray();
+            for (long x : st.lastDays(30, now)) d.put(x / 60);
+            h.put("study_min_last30", d);
+            h.put("study_streak_record", st.bestStreak());
+        }
+        History.Training tr = History.training(store.source("training"), now);
+        if (tr.has) {
+            JSONArray c = new JSONArray(), l = new JSONArray();
+            for (int x : tr.weekCounts(12, now)) c.put(x);
+            for (double x : tr.weekLoad(12, now)) l.put(Math.round(x));
+            h.put("training_per_week", c);
+            h.put("training_load_per_week", l);
+            JSONObject sk = new JSONObject();
+            for (String[] s : Derive.SKILLS) {
+                History.Exercise x = tr.exercise(s[0]);
+                JSONArray pts = new JSONArray();
+                for (int i = Math.max(0, x.n() - 20); i < x.n(); i++) {
+                    History.Point p = x.pts.get(i);
+                    pts.put(new JSONArray().put(p.label).put(p.v));
+                }
+                JSONObject o = new JSONObject();
+                o.put("unit", x.unit);
+                o.put("trend", x.trend());
+                o.put("points", pts);
+                sk.put(s[0], o);
+            }
+            h.put("skill_series", sk);
+        }
+        return h;
     }
 
     static String iso(long ms) {
