@@ -4,6 +4,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
@@ -27,11 +28,14 @@ final class TabStudy {
         TextView title = Ui.text(a, "Studio", 34, Ui.TEXT, Ui.THIN);
         title.setPadding(0, a.dp(12), 0, 0);
         col.addView(title);
-        col.addView(Ui.note(a, st.has ? "Da Jarvis Focus · aggiornato " + Ui.when(st.updatedAt) : "Fonte: Jarvis Focus"));
+        boolean both = "telefono+pc".equals(m.study.optString("devices"));
+        col.addView(Ui.note(a, st.has ? "Da Jarvis Focus" + (both ? " (telefono e PC)" : "") + " · aggiornato " + Ui.when(st.updatedAt) : "Fonte: Jarvis Focus e Jarvis Focus PC"));
+
+        if (m.archive.optBoolean("has_data")) col.addView(archiveCard(a, m.archive), Ui.lp(a, 16));
 
         if (!st.has) {
             col.addView(Ui.empty(a, "Nessuna sessione ancora",
-                    "Apri Jarvis Focus (versione 1.1 o successiva) e fai una sessione: arriva qui da sola, con ore per materia e uscite dall'app."), Ui.lp(a, 18));
+                    "Fai una sessione con Jarvis Focus sul telefono o con Jarvis Focus PC: arriva qui da sola, con ore per materia e uscite."), Ui.lp(a, 18));
             return col;
         }
 
@@ -210,5 +214,42 @@ final class TabStudy {
         java.util.Calendar c = java.util.Calendar.getInstance();
         c.setTimeInMillis(ms);
         return (c.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7;
+    }
+
+    /** Progressi del sistema di studio in Claude Code (mandati da Jarvis Studio Link sul PC). */
+    static View archiveCard(MainActivity a, JSONObject ar) {
+        LinearLayout c = Ui.card(a);
+        c.addView(Ui.header(a, "SISTEMA DI STUDIO · CLAUDE CODE"));
+        JSONObject tot = ar.optJSONObject("totals");
+        if (tot != null) {
+            LinearLayout g = Ui.row(a);
+            g.addView(Ui.stat(a, String.valueOf(tot.optInt("questions")), "DOMANDE", Ui.TEXT), Ui.weight(a, 1, 3));
+            int pct = tot.optInt("pct_correct");
+            g.addView(Ui.stat(a, pct + "%", "CORRETTE", pct >= 70 ? Ui.LIME : pct >= 50 ? Ui.AMBER : Ui.RED), Ui.weight(a, 1, 3));
+            g.addView(Ui.stat(a, String.valueOf(ar.optInt("due_count")), "DA RIPASSARE", ar.optInt("due_count") > 0 ? Ui.AMBER : Ui.DIM), Ui.weight(a, 1, 3));
+            c.addView(g, Ui.lp(a, 8));
+        }
+        JSONArray ex = ar.optJSONArray("exams");
+        if (ex != null) for (int i = 0; i < ex.length(); i++) {
+            JSONObject e = ex.optJSONObject(i);
+            if (e == null) continue;
+            String when = e.optBoolean("exam_passed") ? "APPELLO PASSATO" : e.has("days_left") ? "APPELLO TRA " + e.optInt("days_left") + " GG" : "";
+            int pct = e.optInt("pct_correct");
+            c.addView(Ui.barRow(a, e.optBoolean("exam_passed") ? Ui.AMBER : Ui.CYAN,
+                    e.optInt("questions") + " DOMANDE · " + e.optInt("topics_asked") + "/" + e.optInt("topics_total") + " ARGOMENTI",
+                    Ui.DIM, e.optString("name"), Ui.TEXT, (when.isEmpty() ? "" : when + " · ") + pct + "%"));
+        }
+        JSONArray due = ar.optJSONArray("due");
+        if (due != null && due.length() > 0) {
+            c.addView(Ui.label(a, "DA RIPASSARE"), Ui.lp(a, 10));
+            for (int i = 0; i < due.length(); i++) {
+                JSONObject d = due.optJSONObject(i);
+                if (d == null) continue;
+                c.addView(Ui.kv(a, d.optString("exam_name") + " · " + d.optString("code") + " " + d.optString("title"),
+                        d.optString("next_review"), Ui.AMBER));
+            }
+        }
+        c.addView(Ui.note(a, "Da Jarvis Studio Link sul PC · aggiornato " + Ui.when(ar.optLong("updated_at"))));
+        return c;
     }
 }

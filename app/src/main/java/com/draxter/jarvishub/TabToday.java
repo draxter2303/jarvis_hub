@@ -169,7 +169,7 @@ final class TabToday {
         c.setBackground(Ui.box(0x14C6FF00, Ui.LIME, 4, a));
         LinearLayout r = Ui.row(a);
         LinearLayout txt = Ui.column(a);
-        TextView h = Ui.text(a, "● IN CORSO · " + run.optString("phase", "FOCUS"), 10, Ui.LIME, Ui.MONO_B);
+        TextView h = Ui.text(a, "● IN CORSO" + ("pc".equals(run.optString("device")) ? " SUL PC" : "") + " · " + run.optString("phase", "FOCUS"), 10, Ui.LIME, Ui.MONO_B);
         h.setLetterSpacing(0.12f);
         txt.addView(h);
         String subj = run.optString("subject", "");

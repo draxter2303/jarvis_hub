@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -235,10 +236,97 @@ public final class HubStore {
         }
     }
 
+    /**
+     * Studio di Jarvis Focus sul telefono e di Jarvis Focus PC sommati in una sola fonte,
+     * nello stesso formato di "focus": così statistiche, grafici e riassunti contano entrambi.
+     * Le sessioni del PC che seguono una sessione del telefono (mirror) non si contano due volte.
+     */
+    public JSONObject studySource() {
+        JSONObject phone = source("focus"), pc = source("focus_pc");
+        if (pc == null) return phone;
+        try {
+            JSONObject out = new JSONObject();
+            JSONObject ps = phone == null ? null : phone.optJSONObject("snapshot");
+            JSONObject cs = pc.optJSONObject("snapshot");
+            if (ps == null) ps = new JSONObject();
+            if (cs == null) cs = new JSONObject();
+            JSONObject snap = new JSONObject();
+            snap.put("goal_min", ps.has("goal_min") ? ps.optInt("goal_min", 300) : cs.optInt("goal_min", 300));
+            snap.put("days", mergeDays(ps.optJSONObject("days"), cs.optJSONObject("days")));
+            snap.put("sessions_by_day", mergeCounts(ps.optJSONObject("sessions_by_day"), cs.optJSONObject("sessions_by_day")));
+            snap.put("distractions_by_day", mergeCounts(ps.optJSONObject("distractions_by_day"), cs.optJSONObject("distractions_by_day")));
+            JSONObject run = ps.optJSONObject("running");
+            JSONObject pcRun = cs.optJSONObject("running");
+            if (run == null && pcRun != null && !pcRun.optBoolean("mirror")) {
+                run = new JSONObject(pcRun.toString());
+                run.put("device", "pc");
+            }
+            if (run != null) snap.put("running", run);
+            out.put("snapshot", snap);
+
+            JSONArray ev = new JSONArray();
+            JSONArray pe = phone == null ? null : phone.optJSONArray("events");
+            if (pe != null) for (int i = 0; i < pe.length(); i++) ev.put(pe.get(i));
+            JSONArray ce = pc.optJSONArray("events");
+            if (ce != null) for (int i = 0; i < ce.length(); i++) {
+                JSONObject e = ce.optJSONObject(i);
+                if (e == null || e.optBoolean("mirror")) continue;
+                JSONObject c = new JSONObject(e.toString());
+                c.put("device", "pc");
+                ev.put(c);
+            }
+            out.put("events", ev);
+            out.put("updated_at", Math.max(phone == null ? 0L : phone.optLong("updated_at", 0L), pc.optLong("updated_at", 0L)));
+            out.put("devices", phone == null ? "pc" : "telefono+pc");
+            return out;
+        } catch (JSONException e) {
+            return phone;
+        }
+    }
+
+    /** Somma i secondi per giorno e materia; un giorno scritto come numero vale "Studio". */
+    private static JSONObject mergeDays(JSONObject a, JSONObject b) throws JSONException {
+        JSONObject out = new JSONObject();
+        for (JSONObject src : new JSONObject[]{a, b}) {
+            if (src == null) continue;
+            Iterator<String> it = src.keys();
+            while (it.hasNext()) {
+                String day = it.next();
+                Object v = src.opt(day);
+                JSONObject d = out.optJSONObject(day);
+                if (d == null) { d = new JSONObject(); out.put(day, d); }
+                if (v instanceof JSONObject) {
+                    JSONObject o = (JSONObject) v;
+                    Iterator<String> si = o.keys();
+                    while (si.hasNext()) {
+                        String sub = si.next();
+                        d.put(sub, d.optLong(sub, 0L) + o.optLong(sub, 0L));
+                    }
+                } else if (v instanceof Number) {
+                    d.put("Studio", d.optLong("Studio", 0L) + ((Number) v).longValue());
+                }
+            }
+        }
+        return out;
+    }
+
+    private static JSONObject mergeCounts(JSONObject a, JSONObject b) throws JSONException {
+        JSONObject out = new JSONObject();
+        for (JSONObject src : new JSONObject[]{a, b}) {
+            if (src == null) continue;
+            Iterator<String> it = src.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                out.put(k, out.optInt(k, 0) + src.optInt(k, 0));
+            }
+        }
+        return out;
+    }
+
     /** Nomi delle fonti salvate, quelle note per prime. */
     public List<String> sourceNames() {
         List<String> out = new ArrayList<>();
-        String[] order = {"plan", "calendar", "focus", "training"};
+        String[] order = {"plan", "calendar", "focus", "focus_pc", "training", "studio", "voce", "voce_pc", "sveglia"};
         Set<String> have = new HashSet<>();
         File[] fs = dir().listFiles();
         if (fs != null) for (File f : fs) {

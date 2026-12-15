@@ -36,6 +36,10 @@ public final class Derive {
             case "focus": return "Jarvis Focus";
             case "training": return "Allenamento";
             case "sveglia": return "Jarvis Sveglia";
+            case "voce": return "Jarvis Voce";
+            case "focus_pc": return "Jarvis Focus PC";
+            case "studio": return "Studio Link (sistema di studio)";
+            case "voce_pc": return "Jarvis Voce PC";
             default: return s;
         }
     }
@@ -135,13 +139,87 @@ public final class Derive {
         return out;
     }
 
-    // ================================================================ studio (Jarvis Focus)
-    public static JSONObject study(HubStore store) throws JSONException {
-        JSONObject src = store.source("focus");
+    // ================================================================ sistema di studio (Studio Link dal PC)
+    /** Progressi del sistema di studio in Claude Code: esami, domande, ripassi, simulazioni. */
+    public static JSONObject archive(HubStore store) throws JSONException {
+        JSONObject src = store.source("studio");
         JSONObject out = new JSONObject();
         out.put("has_data", src != null);
         if (src == null) return out;
         out.put("updated_at", src.optLong("updated_at", 0L));
+        JSONObject snap = src.optJSONObject("snapshot");
+        if (snap == null) snap = new JSONObject();
+        out.put("folder", snap.optString("folder"));
+        JSONObject tot = snap.optJSONObject("totals");
+        if (tot != null) out.put("totals", tot);
+        JSONArray exams = new JSONArray();
+        JSONArray ex = snap.optJSONArray("exams");
+        if (ex != null) for (int i = 0; i < ex.length(); i++) {
+            JSONObject e = ex.optJSONObject(i);
+            if (e == null) continue;
+            JSONObject o = new JSONObject();
+            for (String k : new String[]{"slug", "name", "exam_date", "days_left", "exam_passed", "questions", "pct_correct",
+                    "topics_asked", "topics_total", "due_today"}) if (e.has(k) && !e.isNull(k)) o.put(k, e.get(k));
+            JSONArray w = e.optJSONArray("weakest");
+            if (w != null && w.length() > 0) {
+                JSONArray ww = new JSONArray();
+                for (int k = 0; k < Math.min(2, w.length()); k++) ww.put(w.getJSONObject(k));
+                o.put("weakest", ww);
+            }
+            exams.put(o);
+        }
+        out.put("exams", exams);
+        JSONArray due = snap.optJSONArray("due");
+        out.put("due_count", due == null ? 0 : due.length());
+        if (due != null && due.length() > 0) {
+            JSONArray d = new JSONArray();
+            for (int i = 0; i < Math.min(6, due.length()); i++) d.put(due.get(i));
+            out.put("due", d);
+        }
+        if (snap.optJSONObject("next_review") != null) out.put("next_review", snap.optJSONObject("next_review"));
+        JSONArray sims = snap.optJSONArray("simulations");
+        if (sims != null && sims.length() > 0) {
+            JSONArray s3 = new JSONArray();
+            for (int i = 0; i < Math.min(3, sims.length()); i++) s3.put(sims.get(i));
+            out.put("simulations", s3);
+        }
+        return out;
+    }
+
+    /** Ultime note dettate a Jarvis Voce (telefono) e Jarvis Voce PC, dalla più recente. */
+    public static JSONArray notes(HubStore store, int max) throws JSONException {
+        List<JSONObject> all = new ArrayList<>();
+        for (String name : new String[]{"voce", "voce_pc"}) {
+            JSONObject src = store.source(name);
+            JSONArray ev = src == null ? null : src.optJSONArray("events");
+            if (ev == null) continue;
+            for (int i = 0; i < ev.length(); i++) {
+                JSONObject e = ev.optJSONObject(i);
+                if (e == null || !"note".equals(e.optString("type")) || e.optString("text").isEmpty()) continue;
+                JSONObject o = new JSONObject();
+                o.put("text", e.optString("text"));
+                o.put("at", Ingest.eventTime(e));
+                o.put("device", name.equals("voce_pc") ? "pc" : "telefono");
+                all.add(o);
+            }
+        }
+        Collections.sort(all, new Comparator<JSONObject>() {
+            @Override
+            public int compare(JSONObject a, JSONObject b) { return Long.compare(b.optLong("at"), a.optLong("at")); }
+        });
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < Math.min(max, all.size()); i++) out.put(all.get(i));
+        return out;
+    }
+
+    // ================================================================ studio (Jarvis Focus)
+    public static JSONObject study(HubStore store) throws JSONException {
+        JSONObject src = store.studySource();
+        JSONObject out = new JSONObject();
+        out.put("has_data", src != null);
+        if (src == null) return out;
+        out.put("updated_at", src.optLong("updated_at", 0L));
+        out.put("devices", src.optString("devices", "telefono"));
         JSONObject snap = src.optJSONObject("snapshot");
         if (snap == null) snap = new JSONObject();
         JSONArray ev = src.optJSONArray("events");

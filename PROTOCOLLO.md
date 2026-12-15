@@ -35,7 +35,7 @@ Ci sono due formati:
 | Campo | Obbligatorio | Regola |
 |---|---|---|
 | `schema` | sì | Deve iniziare con `jarvis.packet/` |
-| `source` | sì | Nome della fonte, `[a-z0-9_-]`, massimo 32 caratteri. Nomi noti: `focus`, `training`, `plan`, `sveglia`. Qualsiasi altro nome viene salvato come fonte generica |
+| `source` | sì | Nome della fonte, `[a-z0-9_-]`, massimo 32 caratteri. Nomi noti: `focus`, `training`, `plan`, `sveglia`, `voce`; dal PC `focus_pc`, `studio`, `voce_pc`. Qualsiasi altro nome viene salvato come fonte generica |
 | `snapshot` | uno tra snapshot, events, delete | **Sostituisce** lo stato precedente della fonte. Con `"snapshot_merge": true` aggiorna solo le chiavi presenti |
 | `events` | | Gli eventi vengono **aggiunti o sostituiti in base a `id`**: rimandarli non crea doppioni. L'hub tiene i 3000 più recenti per fonte |
 | `delete` | | Elenco di `id` di eventi da togliere |
@@ -48,6 +48,11 @@ Puoi mandare più pacchetti insieme in un array JSON `[ {...}, {...} ]` oppure i
 ### Formati consigliati per fonte
 
 L'hub usa questi campi per la dashboard e per il riassunto a Claude. Tutti gli altri campi vengono comunque conservati ed esportati.
+
+**Fonti delle app del PC** (dalla versione 1.2 dell'hub)
+- `focus_pc` (Jarvis Focus PC): stesso formato di `focus`. L'hub somma telefono e PC in statistiche, grafici e riassunto; le sessioni `mirror` (il PC segue una sessione del telefono) non si contano due volte.
+- `studio` (Jarvis Studio Link): progressi del sistema di studio in Claude Code (esami, domande, ripassi, simulazioni). Compare nella scheda STUDIO e in `derived.archive`.
+- `voce_pc` (Jarvis Voce PC): eventi `note` con `text`, più lo stato e il consumo di token. Le note di `voce` e `voce_pc` sono in `derived.notes`.
 
 **`focus` (Jarvis Focus)**
 ```json

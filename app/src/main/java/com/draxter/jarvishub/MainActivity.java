@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     /** Tutto ciò che serve alle schede, calcolato in background. */
     static final class Model {
         long now;
-        JSONObject plan = new JSONObject(), study = new JSONObject(), training = new JSONObject();
+        JSONObject plan = new JSONObject(), study = new JSONObject(), training = new JSONObject(), archive = new JSONObject();
         History.Study hs = new History.Study();
         History.Training ht = new History.Training();
         List<History.DayPlan> week;
@@ -122,7 +122,8 @@ public class MainActivity extends Activity {
             md.plan = Derive.plan(s);
             md.study = Derive.study(s);
             md.training = Derive.training(s);
-            md.hs = History.study(s.source("focus"));
+            md.archive = Derive.archive(s);
+            md.hs = History.study(s.studySource());
             md.ht = History.training(s.source("training"), md.now);
             md.week = History.week(md.plan.optJSONArray("week"), md.hs, md.ht, md.now);
             // una sessione "in corso" vecchia di ore non è più in corso

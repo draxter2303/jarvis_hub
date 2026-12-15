@@ -35,7 +35,7 @@ public final class Export {
     private Export() {}
 
     public static final String SCHEMA = "jarvis.hub/1";
-    public static final String VERSION = "1.1";
+    public static final String VERSION = "1.2";
     static final int EXPORT_EVENTS = 400;
 
     private static HandlerThread thread;
@@ -82,6 +82,8 @@ public final class Export {
         JSONObject derived = new JSONObject();
         derived.put("plan", Derive.plan(store));
         derived.put("study", Derive.study(store));
+        derived.put("archive", Derive.archive(store));
+        derived.put("notes", Derive.notes(store, 15));
         derived.put("training", Derive.training(store));
         derived.put("history", history(store, now));
         out.put("derived", derived);
@@ -112,7 +114,7 @@ public final class Export {
         JSONArray weeks = new JSONArray();
         for (long m : mons) weeks.put(Derive.dayKey(m));
         h.put("weeks", weeks);
-        History.Study st = History.study(store.source("focus"));
+        History.Study st = History.study(store.studySource());
         if (st.has) {
             JSONArray w = new JSONArray();
             for (long x : st.weeks(12, now)) w.put(x / 60);
@@ -188,7 +190,7 @@ public final class Export {
 
         // ---- studio
         JSONObject s = d.getJSONObject("study");
-        b.append("\n## Studio (Jarvis Focus)\n");
+        b.append("\n## Studio (Jarvis Focus").append("telefono+pc".equals(s.optString("devices")) ? ", telefono e PC" : "").append(")\n");
         if (!s.optBoolean("has_data")) {
             b.append("Ancora nessun dato da Jarvis Focus.\n");
         } else {
@@ -218,6 +220,44 @@ public final class Export {
                     b.append(k).append(" ").append(Fmt.hm(bs.optLong(k)));
                 }
                 b.append("\n");
+            }
+        }
+
+        // ---- sistema di studio (Studio Link)
+        JSONObject ar = d.optJSONObject("archive");
+        if (ar != null && ar.optBoolean("has_data")) {
+            b.append("\n## Sistema di studio (Claude Code, da Studio Link)\n");
+            JSONObject tt = ar.optJSONObject("totals");
+            if (tt != null) b.append("- Domande: ").append(tt.optInt("questions")).append(" · corrette ").append(tt.optInt("pct_correct")).append("%")
+                    .append(" · argomenti interrogati ").append(tt.optInt("topics_asked")).append("/").append(tt.optInt("topics_total")).append("\n");
+            JSONArray ex = ar.optJSONArray("exams");
+            if (ex != null) for (int i = 0; i < ex.length(); i++) {
+                JSONObject e = ex.getJSONObject(i);
+                b.append("- **").append(e.optString("name")).append("**: ");
+                if (e.optBoolean("exam_passed")) b.append("appello passato (").append(e.optString("exam_date")).append(")");
+                else if (e.has("days_left")) b.append("appello tra ").append(e.optInt("days_left")).append(" giorni (").append(e.optString("exam_date")).append(")");
+                b.append(" · ").append(e.optInt("questions")).append(" domande, ").append(e.optInt("pct_correct")).append("% corrette");
+                JSONArray w = e.optJSONArray("weakest");
+                if (w != null && w.length() > 0) {
+                    b.append(" · più deboli: ");
+                    for (int k = 0; k < w.length(); k++) {
+                        if (k > 0) b.append(", ");
+                        b.append(w.getJSONObject(k).optString("code")).append(" ").append(w.getJSONObject(k).optString("title"));
+                    }
+                }
+                b.append("\n");
+            }
+            b.append("- Argomenti da ripassare: ").append(ar.optInt("due_count")).append("\n");
+        }
+
+        // ---- note dettate
+        JSONArray nn = d.optJSONArray("notes");
+        if (nn != null && nn.length() > 0) {
+            b.append("\n## Note dettate a Jarvis\n");
+            for (int i = 0; i < Math.min(8, nn.length()); i++) {
+                JSONObject o = nn.getJSONObject(i);
+                b.append("- ").append(new SimpleDateFormat("d/M HH:mm", Locale.ITALIAN).format(new Date(o.optLong("at"))))
+                        .append(" (").append(o.optString("device")).append("): ").append(o.optString("text")).append("\n");
             }
         }
 
