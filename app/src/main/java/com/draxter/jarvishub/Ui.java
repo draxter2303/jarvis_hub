@@ -136,8 +136,11 @@ public final class Ui {
 
     /** Il testo cambia con una breve dissolvenza (stato, etichette). */
     public static void fadeText(final TextView t, final CharSequence s) {
-        if (s.toString().contentEquals(t.getText())) return;
         t.animate().cancel();
+        if (s.toString().contentEquals(t.getText())) {
+            t.setAlpha(1f);
+            return;
+        }
         t.animate().alpha(0f).setDuration(90).withEndAction(new Runnable() {
             @Override
             public void run() {
