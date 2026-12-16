@@ -3,15 +3,29 @@ package com.draxter.jarvishub;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -21,7 +35,10 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 
-/** Stile sci-fi minimale condiviso con Jarvis Focus e Jarvis Sveglia: colori, testi, riquadri, pop-up. */
+/**
+ * Stile "HUD 2" condiviso dalle app Jarvis (e da Jarvis Desktop): colori, testi, riquadri con angoli luminosi,
+ * feedback al tocco (ripple, pressione, vibrazione), animazioni di entrata e pop-up.
+ */
 public final class Ui {
 
     private Ui() {}
@@ -56,6 +73,135 @@ public final class Ui {
         w.getDecorView().setBackgroundColor(BG);
     }
 
+    public static int alpha(int color, int a) {
+        return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    // ---------------------------------------------------------------- tocco e movimento
+    /**
+     * Feedback al tocco: ripple del colore dell'elemento, leggera pressione (scala 0,97) e vibrazione breve al clic.
+     * Non cambia lo sfondo; si può chiamare più volte sulla stessa vista.
+     */
+    public static void touch(final View v, int color) {
+        if (v.getTag(R.id.hud_touch) != null) return;
+        v.setTag(R.id.hud_touch, Boolean.TRUE);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(dp(v.getContext(), 4));
+        v.setForeground(new RippleDrawable(ColorStateList.valueOf(alpha(color, 60)), null, mask));
+        v.setClickable(true);
+        v.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View x, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        x.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).setInterpolator(new DecelerateInterpolator()).start();
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        x.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new OvershootInterpolator(2.2f)).start();
+                        break;
+                    case MotionEvent.ACTION_CANCEL:
+                        x.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+                        break;
+                    default:
+                        break;
+                }
+                return false; // il clic resta alla vista
+            }
+        });
+    }
+
+    /** Clic con feedback: ripple, pressione e vibrazione. */
+    public static void onTap(View v, int color, final Runnable r) {
+        touch(v, color);
+        v.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View x) { r.run(); }
+        });
+    }
+
+    /** Entrata morbida dei figli di un contenitore: dissolvenza e piccolo scorrimento verso l'alto, uno dopo l'altro. */
+    public static void stagger(ViewGroup g, int max) {
+        float dy = dp(g.getContext(), 16);
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View ch = g.getChildAt(i);
+            if (i >= max) break;
+            ch.setAlpha(0f);
+            ch.setTranslationY(dy);
+            ch.animate().alpha(1f).translationY(0f).setStartDelay(40L * i).setDuration(320)
+                    .setInterpolator(new DecelerateInterpolator(2f)).start();
+        }
+    }
+
+    /** Il testo cambia con una breve dissolvenza (stato, etichette). */
+    public static void fadeText(final TextView t, final CharSequence s) {
+        if (s.toString().contentEquals(t.getText())) return;
+        t.animate().cancel();
+        t.animate().alpha(0f).setDuration(90).withEndAction(new Runnable() {
+            @Override
+            public void run() {
+                t.setText(s);
+                t.animate().alpha(1f).setDuration(160).start();
+            }
+        }).start();
+    }
+
+    // ---------------------------------------------------------------- riquadri HUD
+    /**
+     * Fondo dei riquadri: pannello con una leggera sfumatura verticale, bordo sottile
+     * e due angoli luminosi (in alto a sinistra e in basso a destra), come in Jarvis Desktop.
+     */
+    public static final class HudBg extends Drawable {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint corner = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private final float rad, d;
+        private final int top, bottom;
+
+        public HudBg(Context c, int fillColor, int strokeColor, int accent) {
+            d = c.getResources().getDisplayMetrics().density;
+            rad = 4 * d;
+            top = fillColor;
+            bottom = darker(fillColor);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(d);
+            stroke.setColor(strokeColor);
+            corner.setStyle(Paint.Style.STROKE);
+            corner.setStrokeWidth(1.6f * d);
+            corner.setStrokeCap(Paint.Cap.SQUARE);
+            corner.setColor(alpha(accent, 150));
+        }
+
+        private static int darker(int c) {
+            return Color.argb(Color.alpha(c), (int) (Color.red(c) * 0.7f), (int) (Color.green(c) * 0.7f), (int) (Color.blue(c) * 0.7f));
+        }
+
+        @Override
+        protected void onBoundsChange(android.graphics.Rect b) {
+            fill.setShader(new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP));
+        }
+
+        @Override
+        public void draw(Canvas c) {
+            android.graphics.Rect b = getBounds();
+            float h = d / 2;
+            r.set(b.left + h, b.top + h, b.right - h, b.bottom - h);
+            c.drawRoundRect(r, rad, rad, fill);
+            c.drawRoundRect(r, rad, rad, stroke);
+            float L = 12 * d;
+            c.drawLine(r.left, r.top + L, r.left, r.top + rad, corner);
+            c.drawLine(r.left + rad, r.top, r.left + L, r.top, corner);
+            c.drawLine(r.right, r.bottom - L, r.right, r.bottom - rad, corner);
+            c.drawLine(r.right - rad, r.bottom, r.right - L, r.bottom, corner);
+        }
+
+        @Override public void setAlpha(int a) { fill.setAlpha(a); stroke.setAlpha(a); corner.setAlpha(a); }
+        @Override public void setColorFilter(ColorFilter f) { fill.setColorFilter(f); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     public static TextView text(Context c, String s, float sp, int color, Typeface tf) {
         TextView t = new TextView(c);
         t.setText(s);
@@ -74,9 +220,9 @@ public final class Ui {
         return t;
     }
 
-    /** Intestazione di sezione "// TITOLO". */
+    /** Intestazione di riquadro "◆ TITOLO" (come Jarvis Desktop). */
     public static TextView header(Context c, String s) {
-        TextView t = text(c, "// " + s, 11, CYAN, MONO_B);
+        TextView t = text(c, "◆  " + s, 11, CYAN, MONO_B);
         t.setLetterSpacing(0.15f);
         t.setPadding(0, 0, 0, dp(c, 10));
         return t;
@@ -93,7 +239,7 @@ public final class Ui {
     public static LinearLayout card(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(box(PANEL, LINE, 4, c));
+        l.setBackground(new HudBg(c, PANEL, LINE, CYAN));
         int p = dp(c, 16);
         l.setPadding(p, p, p, p);
         return l;
@@ -136,6 +282,7 @@ public final class Ui {
         t.setBackground(box(Color.argb(18, Color.red(accent), Color.green(accent), Color.blue(accent)), accent, 3, c));
         t.setClickable(true);
         t.setFocusable(true);
+        touch(t, accent);
         return t;
     }
 
@@ -148,6 +295,7 @@ public final class Ui {
         t.setBackground(box(Color.argb(14, Color.red(accent), Color.green(accent), Color.blue(accent)), accent, 3, c));
         t.setClickable(true);
         t.setFocusable(true);
+        touch(t, accent);
         return t;
     }
 
@@ -215,6 +363,11 @@ public final class Ui {
         fill.setBackground(box(color, color, 2, c));
         barBg.setWeightSum(1f);
         barBg.addView(fill, new LinearLayout.LayoutParams(0, dp(c, 6), Math.max(0.001f, Math.min(1f, f))));
+        if (!Charts.quiet) { // la barra si riempie da sinistra la prima volta che compare
+            fill.setPivotX(0f);
+            fill.setScaleX(0f);
+            fill.animate().scaleX(1f).setDuration(700).setStartDelay(120).setInterpolator(new DecelerateInterpolator(1.6f)).start();
+        }
         LinearLayout.LayoutParams bp = lp(c, 10);
         bp.height = dp(c, 6);
         barBg.setLayoutParams(bp);
@@ -238,9 +391,9 @@ public final class Ui {
             t.setLetterSpacing(0.08f);
             t.setPadding(0, dp(c, 9), 0, dp(c, 9));
             if (on) t.setBackground(box(LIME, LIME, 2, c));
-            t.setOnClickListener(new View.OnClickListener() {
+            onTap(t, on ? BG : LIME, new Runnable() {
                 @Override
-                public void onClick(View v) { cb.pick(idx); }
+                public void run() { cb.pick(idx); }
             });
             r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         }
@@ -328,10 +481,10 @@ public final class Ui {
 
         public Hud(Activity a, String code, String title, int color) {
             this.a = a;
-            dialog = new Dialog(a);
+            dialog = new Dialog(a, R.style.HudDialog);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             LinearLayout c = card(a);
-            c.setBackground(box(PANEL, color, 6, a));
+            c.setBackground(new HudBg(a, PANEL, color, color));
             int p = dp(a, 20);
             c.setPadding(p, p, p, p);
             TextView cd = text(a, code, 10, DIM, MONO_B);
@@ -355,6 +508,7 @@ public final class Ui {
                 w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 w.setDimAmount(0.85f);
+                w.setWindowAnimations(R.style.HudDialogAnim);
             }
         }
 

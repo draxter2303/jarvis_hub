@@ -259,6 +259,11 @@ final class TabToday {
         TextView h = Ui.text(a, "● IN CORSO" + ("pc".equals(run.optString("device")) ? " SUL PC" : "") + " · " + run.optString("phase", "FOCUS"), 10, Ui.LIME, Ui.MONO_B);
         h.setLetterSpacing(0.12f);
         txt.addView(h);
+        android.animation.ObjectAnimator pulse = android.animation.ObjectAnimator.ofFloat(h, "alpha", 1f, 0.35f);
+        pulse.setDuration(900);
+        pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        pulse.start();
         String subj = run.optString("subject", "");
         TextView t = Ui.text(a, subj.isEmpty() ? run.optString("title", "Sessione") : subj, 20, Ui.TEXT, Ui.LIGHT);
         t.setPadding(0, a.dp(6), 0, 0);

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema HUD 2: sfondo scuro fin dal primo frame (niente lampo bianco/nero all'avvio), barre di sistema scure,
+         transizioni morbide tra le schermate. -->
+    <style name="Theme.Jarvis" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/jarvis_bg</item>
+        <item name="android:colorBackground">@color/jarvis_bg</item>
+        <item name="android:statusBarColor">@color/jarvis_bg</item>
+        <item name="android:navigationBarColor">@color/jarvis_bg</item>
+        <item name="android:colorAccent">@color/jarvis_lime</item>
+        <item name="android:colorControlHighlight">#3300E5FF</item>
+        <item name="android:windowAnimationStyle">@style/JarvisWindowAnim</item>
+    </style>
+
+    <style name="JarvisWindowAnim" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/hud_open_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/hud_open_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/hud_close_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/hud_close_exit</item>
+    </style>
+
+    <!-- Pop-up HUD: senza titolo, sfondo trasparente, apertura con zoom e dissolvenza -->
+    <style name="HudDialog" parent="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimAmount">0.85</item>
+    </style>
+
+    <style name="HudDialogAnim">
+        <item name="android:windowEnterAnimation">@anim/hud_dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/hud_dialog_out</item>
+    </style>
+</resources>

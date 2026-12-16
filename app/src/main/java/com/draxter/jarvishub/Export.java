@@ -35,7 +35,7 @@ public final class Export {
     private Export() {}
 
     public static final String SCHEMA = "jarvis.hub/1";
-    public static final String VERSION = "1.4";
+    public static final String VERSION = "1.5";
     static final int EXPORT_EVENTS = 400;
 
     private static HandlerThread thread;

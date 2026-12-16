@@ -11,9 +11,15 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.animation.ArgbEvaluator;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -60,6 +66,17 @@ public class MainActivity extends Activity {
     private boolean visible;
     private SharedPreferences ui;
 
+    // guscio costruito una volta sola: si cambia solo il contenuto (niente setContentView a ogni tocco)
+    private ScrollView sv;
+    private LinearLayout content;
+    private View tabInd;
+    private final TextView[] tabIcons = new TextView[TABS.length], tabLabels = new TextView[TABS.length];
+    private boolean loaded, refreshing;
+    private TextView refreshIcon;
+    private ObjectAnimator spin;
+
+    static final int QUIET = 0, ENTER = 1, SWITCH = 2;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -68,11 +85,28 @@ public class MainActivity extends Activity {
         tab = Math.max(0, Math.min(TABS.length - 1, ui.getInt("tab", 0)));
         studyRange = ui.getInt("range", 0);
         Ui.window(this);
+        setContentView(shell());
         SyncJob.schedule(this);
         if (!PlanReader.hasPermission(this)) {
             requestPermissions(new String[]{Manifest.permission.READ_CALENDAR}, REQ_PERM);
         }
-        m = load(this);
+        // i dati si leggono in background: l'app si apre subito, poi il contenuto entra con un'animazione
+        final Context app = getApplicationContext();
+        Export.background(new Runnable() {
+            @Override
+            public void run() {
+                final Model md = load(app);
+                h.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (loaded) return; // l'aggiornamento di onResume è arrivato prima
+                        m = md;
+                        loaded = true;
+                        render(ENTER);
+                    }
+                });
+            }
+        });
     }
 
     @Override
@@ -80,7 +114,6 @@ public class MainActivity extends Activity {
         super.onResume();
         visible = true;
         if (store.serverOn() && !ServerService.running()) ServerService.start(this);
-        build();
         refresh();
         h.post(tick);
     }
@@ -136,6 +169,9 @@ public class MainActivity extends Activity {
 
     /** Rilegge il calendario, riscrive l'esportazione, ricalcola e ridisegna. */
     void refresh() {
+        if (refreshing) return;
+        refreshing = true;
+        spinRefresh(true);
         final Context app = getApplicationContext();
         Export.background(new Runnable() {
             @Override
@@ -146,20 +182,40 @@ public class MainActivity extends Activity {
                 h.post(new Runnable() {
                     @Override
                     public void run() {
+                        refreshing = false;
+                        spinRefresh(false);
                         m = md;
-                        if (visible) build();
+                        boolean first = !loaded;
+                        loaded = true;
+                        if (visible || first) render(first ? ENTER : QUIET); // senza flash: stessa posizione, grafici già completi
                     }
                 });
             }
         });
     }
 
+    /** ↻ gira mentre aggiorno. */
+    private void spinRefresh(boolean on) {
+        if (refreshIcon == null) return;
+        if (on) {
+            if (spin == null || !spin.isRunning()) {
+                spin = ObjectAnimator.ofFloat(refreshIcon, "rotation", 0f, 360f);
+                spin.setDuration(800);
+                spin.setRepeatCount(ValueAnimator.INFINITE);
+                spin.setInterpolator(new LinearInterpolator());
+                spin.start();
+            }
+            refreshIcon.setTextColor(Ui.CYAN);
+        } else {
+            if (spin != null) spin.cancel();
+            refreshIcon.animate().rotation(0f).setDuration(200).start();
+            refreshIcon.setTextColor(Ui.DIM);
+        }
+    }
+
     // ================================================================ aiuti per le schede
     void click(View v, final Runnable r) {
-        v.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View x) { r.run(); }
-        });
+        Ui.onTap(v, Ui.CYAN, r);
     }
 
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
@@ -170,21 +226,28 @@ public class MainActivity extends Activity {
 
     int dp(float v) { return Ui.dp(this, v); }
 
-    /** Ridisegna la scheda corrente mantenendo la posizione. */
+    /** Ridisegna la scheda corrente mantenendo la posizione, senza animazioni né lampi. */
     void rebuild() {
         saveScroll();
-        build();
+        render(QUIET);
     }
 
+    /** Come rebuild (lo usano le schede). */
+    void build() { rebuild(); }
+
     void switchTab(int t) {
+        if (t == tab) {
+            if (sv != null) sv.smoothScrollTo(0, 0); // secondo tocco sulla scheda: torna in cima
+            return;
+        }
         saveScroll();
         tab = t;
-        build();
+        paintTabs(true);
+        render(SWITCH);
     }
 
     private void saveScroll() {
-        View s = getWindow().getDecorView().findViewWithTag("scroll");
-        if (s != null) scroll[tab] = s.getScrollY();
+        if (sv != null) scroll[tab] = sv.getScrollY();
     }
 
     /** Intestazione comune: marchio, stato e AGGIORNA. */
@@ -199,94 +262,208 @@ public class MainActivity extends Activity {
             top.addView(s);
         }
         top.addView(new View(this), Ui.weight(this, 1, 0));
-        TextView upd = Ui.text(this, "↻ AGGIORNA", 11, Ui.DIM, Ui.MONO_B);
-        upd.setPadding(dp(8), dp(8), 0, dp(8));
+        LinearLayout upd = Ui.row(this);
+        upd.setPadding(dp(10), dp(8), dp(4), dp(8));
+        refreshIcon = Ui.text(this, "↻", 14, refreshing ? Ui.CYAN : Ui.DIM, Ui.MONO_B);
+        upd.addView(refreshIcon);
+        TextView lbl = Ui.text(this, " AGGIORNA", 11, Ui.DIM, Ui.MONO_B);
+        lbl.setLetterSpacing(0.08f);
+        upd.addView(lbl);
         click(upd, new Runnable() {
             @Override
-            public void run() {
-                toast("Aggiorno…");
-                refresh();
-            }
+            public void run() { refresh(); }
         });
         top.addView(upd);
+        if (refreshing) h.post(new Runnable() {
+            @Override
+            public void run() { spinRefresh(true); }
+        });
         return top;
     }
 
     // ================================================================ costruzione
-    void build() {
-        clock = null;
-        live = null;
+    /** Guscio fisso: area di scorrimento e barra delle schede. Si costruisce una volta sola. */
+    private View shell() {
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG);
-
-        ScrollView sv = new ScrollView(this);
+        sv = new ScrollView(this);
         sv.setTag("scroll");
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
-        LinearLayout content = Ui.column(this);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        content = Ui.column(this);
         content.setPadding(dp(18), dp(20), dp(18), dp(28));
         sv.addView(content);
-        View body;
-        try {
-            switch (tab) {
-                case 1: body = TabStudy.build(this); break;
-                case 2: body = TabTraining.build(this); break;
-                case 3: body = TabPlan.build(this); break;
-                case 4: body = TabData.build(this); break;
-                default: body = TabToday.build(this);
-            }
-        } catch (Exception e) {
-            body = Ui.empty(this, "Errore nella scheda", String.valueOf(e));
-        }
-        content.addView(body);
+        // in attesa dei dati: intestazione e un segnale che pulsa (dura pochi istanti)
+        content.addView(header(null));
+        TextView wait = Ui.text(this, "◌  CARICO I DATI…", 11, Ui.DIM, Ui.MONO_B);
+        wait.setLetterSpacing(0.14f);
+        wait.setGravity(Gravity.CENTER);
+        wait.setPadding(0, dp(140), 0, 0);
+        ObjectAnimator pulse = ObjectAnimator.ofFloat(wait, "alpha", 0.25f, 1f);
+        pulse.setDuration(650);
+        pulse.setRepeatMode(ValueAnimator.REVERSE);
+        pulse.setRepeatCount(ValueAnimator.INFINITE);
+        pulse.start();
+        content.addView(wait);
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(tabBar());
-        setContentView(root);
-        final int y = scroll[tab];
-        if (y > 0) sv.post(new Runnable() {
-            @Override
-            public void run() {
-                View s = getWindow().getDecorView().findViewWithTag("scroll");
-                if (s != null) s.scrollTo(0, y);
+        return root;
+    }
+
+    private View tabView() {
+        try {
+            switch (tab) {
+                case 1: return TabStudy.build(this);
+                case 2: return TabTraining.build(this);
+                case 3: return TabPlan.build(this);
+                case 4: return TabData.build(this);
+                default: return TabToday.build(this);
             }
+        } catch (Exception e) {
+            return Ui.empty(this, "Errore nella scheda", String.valueOf(e));
+        }
+    }
+
+    /**
+     * Disegna la scheda corrente nel guscio.
+     *   QUIET  dati aggiornati o scelta nella scheda: stessa posizione, niente animazioni (nessun lampo)
+     *   ENTER  prima apertura: i riquadri entrano uno dopo l'altro
+     *   SWITCH cambio di scheda: dissolvenza e piccolo scorrimento
+     */
+    void render(final int mode) {
+        if (!loaded || content == null) return;
+        if (mode == SWITCH) {
+            content.animate().cancel();
+            content.animate().alpha(0f).translationY(-dp(6)).setDuration(90).withEndAction(new Runnable() {
+                @Override
+                public void run() {
+                    fill(false);
+                    sv.scrollTo(0, scroll[tab]);
+                    content.setTranslationY(dp(14));
+                    content.animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(new DecelerateInterpolator(2f)).start();
+                    final int y = scroll[tab];
+                    if (y > 0) sv.post(new Runnable() {
+                        @Override
+                        public void run() { sv.scrollTo(0, y); }
+                    });
+                }
+            }).start();
+            return;
+        }
+        fill(mode == QUIET);
+        content.setAlpha(1f);
+        content.setTranslationY(0f);
+        if (mode == ENTER) {
+            View body = content.getChildAt(0);
+            if (body instanceof ViewGroup) Ui.stagger((ViewGroup) body, 9);
+        }
+        final int y = scroll[tab];
+        sv.post(new Runnable() {
+            @Override
+            public void run() { sv.scrollTo(0, y); }
         });
     }
 
+    private void fill(boolean quiet) {
+        clock = null;
+        live = null;
+        Charts.quiet = quiet;
+        View body;
+        try {
+            body = tabView();
+        } finally {
+            Charts.quiet = false;
+        }
+        content.removeAllViews();
+        content.addView(body);
+    }
+
     private View tabBar() {
-        LinearLayout bar = Ui.row(this);
-        bar.setBackgroundColor(Ui.PANEL);
-        LinearLayout wrap = Ui.column(this);
+        FrameLayout wrap = new FrameLayout(this);
+        LinearLayout col = Ui.column(this);
         View line = new View(this);
         line.setBackgroundColor(Ui.LINE);
-        wrap.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        col.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        final LinearLayout bar = Ui.row(this);
+        bar.setBackgroundColor(Ui.PANEL);
         for (int i = 0; i < TABS.length; i++) {
             final int idx = i;
-            boolean on = i == tab;
             LinearLayout it = Ui.column(this);
             it.setGravity(Gravity.CENTER_HORIZONTAL);
-            it.setPadding(0, 0, 0, dp(10));
-            View ind = new View(this);
-            ind.setBackgroundColor(on ? Ui.LIME : 0x00000000);
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(26), dp(2));
-            it.addView(ind, ilp);
-            TextView ic = Ui.text(this, TAB_ICONS[i], 16, on ? Ui.LIME : Ui.DIM, Ui.MONO_B);
+            it.setPadding(0, dp(10), 0, dp(10));
+            TextView ic = Ui.text(this, TAB_ICONS[i], 16, Ui.DIM, Ui.MONO_B);
             ic.setGravity(Gravity.CENTER);
-            ic.setPadding(0, dp(8), 0, dp(4));
+            ic.setPadding(0, 0, 0, dp(4));
             it.addView(ic);
-            TextView lb = Ui.text(this, TABS[i], 9, on ? Ui.TEXT : Ui.DIM, Ui.MONO_B);
+            TextView lb = Ui.text(this, TABS[i], 9, Ui.DIM, Ui.MONO_B);
             lb.setLetterSpacing(0.08f);
             lb.setGravity(Gravity.CENTER);
             it.addView(lb);
-            // pallino se ci sono app in attesa di autorizzazione
-            if (i == 4 && !store.pending().isEmpty()) lb.setTextColor(Ui.AMBER);
+            tabIcons[i] = ic;
+            tabLabels[i] = lb;
             click(it, new Runnable() {
                 @Override
-                public void run() { if (idx != tab) switchTab(idx); }
+                public void run() { switchTab(idx); }
             });
             bar.addView(it, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         }
-        wrap.addView(bar);
+        col.addView(bar);
+        wrap.addView(col);
+        // indicatore che scivola sotto la scheda scelta
+        tabInd = new View(this);
+        tabInd.setBackgroundColor(Ui.LIME);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(26), dp(2), Gravity.TOP | Gravity.START);
+        ip.topMargin = dp(1);
+        wrap.addView(tabInd, ip);
+        bar.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (r - l != or - ol) paintTabs(false);
+            }
+        });
+        paintTabs(false);
         return wrap;
+    }
+
+    /** Colori della barra e posizione dell'indicatore; con animate scivolano invece di saltare. */
+    void paintTabs(boolean animate) {
+        if (tabInd == null) return;
+        int w = ((View) tabIcons[0].getParent()).getWidth();
+        float x = tab * w + (w - dp(26)) / 2f;
+        if (animate && w > 0) tabInd.animate().translationX(x).setDuration(260).setInterpolator(new DecelerateInterpolator(2f)).start();
+        else tabInd.setTranslationX(x);
+        boolean pend = !store.pending().isEmpty();
+        for (int i = 0; i < TABS.length; i++) {
+            boolean on = i == tab;
+            int icTo = on ? Ui.LIME : Ui.DIM;
+            int lbTo = on ? Ui.TEXT : (i == 4 && pend ? Ui.AMBER : Ui.DIM);
+            if (animate) {
+                colorTo(tabIcons[i], icTo);
+                colorTo(tabLabels[i], lbTo);
+                if (on) {
+                    tabIcons[i].setScaleX(0.8f);
+                    tabIcons[i].setScaleY(0.8f);
+                    tabIcons[i].animate().scaleX(1f).scaleY(1f).setDuration(320)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).start();
+                }
+            } else {
+                tabIcons[i].setTextColor(icTo);
+                tabLabels[i].setTextColor(lbTo);
+            }
+        }
+    }
+
+    private static void colorTo(final TextView t, int to) {
+        int from = t.getCurrentTextColor();
+        if (from == to) return;
+        ValueAnimator va = ValueAnimator.ofObject(new ArgbEvaluator(), from, to);
+        va.setDuration(200);
+        va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator a) { t.setTextColor((Integer) a.getAnimatedValue()); }
+        });
+        va.start();
     }
 
     // ================================================================ risultati

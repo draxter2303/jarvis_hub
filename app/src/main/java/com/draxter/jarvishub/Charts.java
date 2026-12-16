@@ -41,6 +41,12 @@ public final class Charts {
 
     static int alpha(int c, int a) { return Color.argb(a, Color.red(c), Color.green(c), Color.blue(c)); }
 
+    /**
+     * true mentre l'Hub ridisegna una scheda già vista (dati aggiornati, 7G/30G...): i grafici compaiono
+     * subito completi invece di ripartire da zero. L'animazione resta per l'apertura e il cambio di scheda.
+     */
+    static boolean quiet;
+
     /** Vista che si anima da 0 a 1 la prima volta che compare. */
     abstract static class Anim extends View {
         float prog = 0f;
@@ -50,6 +56,10 @@ public final class Charts {
 
         Anim(Context c) {
             super(c);
+            if (quiet) {
+                started = true;
+                prog = 1f;
+            }
             d = c.getResources().getDisplayMetrics().density;
             text.setTypeface(Ui.MONO);
             text.setTextSize(9 * c.getResources().getDisplayMetrics().scaledDensity);

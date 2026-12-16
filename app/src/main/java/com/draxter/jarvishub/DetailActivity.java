@@ -39,11 +39,17 @@ public class DetailActivity extends Activity {
         build();
     }
 
+    private boolean shown;
+
     private void click(View v, final Runnable r) {
-        v.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View x) { r.run(); }
-        });
+        Ui.onTap(v, Ui.CYAN, r);
+    }
+
+    /** La prima volta i riquadri entrano uno dopo l'altro; dopo (ritorno sulla schermata) compaiono subito. */
+    private void show(ScrollView sv, LinearLayout content) {
+        setContentView(sv);
+        if (!shown) Ui.stagger(content, 8);
+        shown = true;
     }
 
     private void build() {
@@ -74,7 +80,7 @@ public class DetailActivity extends Activity {
         final JSONObject s = store.source(name);
         if (s == null) {
             content.addView(Ui.note(this, "Nessun dato per questa fonte."));
-            setContentView(sv);
+            show(sv, content);
             return;
         }
         JSONArray ev = s.optJSONArray("events");
@@ -131,7 +137,7 @@ public class DetailActivity extends Activity {
         r.addView(del, Ui.weight(this, 1, 3));
         raw.addView(r, Ui.lp(this, 12));
         content.addView(raw, Ui.lp(this, 14));
-        setContentView(sv);
+        show(sv, content);
     }
 
     private void planList(LinearLayout c, JSONObject snap) {

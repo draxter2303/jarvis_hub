@@ -3,8 +3,8 @@
 # (apt install aapt apksigner zipalign dalvik-exchange libandroid-23-java).
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION_CODE=5
-VERSION_NAME=1.4
+VERSION_CODE=6
+VERSION_NAME=1.5
 AJ=/usr/lib/android-sdk/platforms/android-23/android.jar
 M=app/src/main
 rm -rf build && mkdir -p build/classes build/gen
