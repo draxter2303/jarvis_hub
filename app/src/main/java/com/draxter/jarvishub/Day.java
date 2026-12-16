@@ -212,6 +212,10 @@ public final class Day {
             kind = "nota";
             title = "Nota";
             detail = e.optString("text");
+        } else if (type.equals("command")) {
+            kind = "azione";
+            title = "Chiesto a Jarvis: " + e.optString("said", e.optString("intent", ""));
+            detail = "";
         } else if (type.equals("action")) {
             kind = "azione";
             title = e.optString("log", e.optString("text", "Azione"));

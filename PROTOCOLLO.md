@@ -337,4 +337,4 @@ Le app vocali mandano le azioni che fanno come eventi `action`:
 ```json
 { "id": "va_1765900000000", "type": "action", "start": 1765900000000, "action": "timer", "log": "Timer di 25 minuti" }
 ```
-`action` può valere `timer`, `sveglia`, `promemoria`, `evento`, `nota`, `apri`, `condividi` o `chiedi`. Jarvis Voce usa la fonte `voce`, Jarvis Voce PC la fonte `voce_pc`. Le domande non vengono registrate parola per parola: `chiedi` dice solo l'argomento (per esempio «Domanda sullo studio»).
+`action` può valere `timer`, `sveglia`, `promemoria`, `evento`, `apri` o `condividi` (le note restano eventi `note`). Jarvis Voce usa la fonte `voce`, Jarvis Voce PC la fonte `voce_pc`. Le domande non vengono registrate, a meno che in Jarvis Voce non sia attiva l'opzione che manda i comandi all'hub: allora gli eventi `command` compaiono come «Chiesto a Jarvis: …».
