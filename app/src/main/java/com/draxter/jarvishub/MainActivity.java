@@ -34,7 +34,7 @@ import java.util.Locale;
  */
 public class MainActivity extends Activity {
 
-    static final int REQ_SYNC = 11, REQ_IMPORT = 12, REQ_PERM = 13;
+    static final int REQ_SYNC = 11, REQ_IMPORT = 12, REQ_PERM = 13, REQ_WIDGET_NEW = 14, REQ_WIDGET_OPEN = 15;
     static final String[] TABS = {"OGGI", "STUDIO", "ALLENAM.", "PIANO", "DATI"};
     static final String[] TAB_ICONS = {"◉", "▤", "▲", "▦", "⇅"};
 
@@ -298,8 +298,32 @@ public class MainActivity extends Activity {
                 getContentResolver().takePersistableUriPermission(u,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } catch (Exception ignored) {}
-            store.setSync(u.toString(), displayName(u));
+            store.setSync(u.toString(), displayName(u, "jarvis_hub.json"));
             toast("File collegato: lo aggiorno a ogni nuovo dato");
+            refresh();
+        } else if (req == REQ_WIDGET_NEW || req == REQ_WIDGET_OPEN) {
+            Uri wu = u;
+            try {
+                getContentResolver().takePersistableUriPermission(wu,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (Exception ignored) {}
+            String name = displayName(wu, "");
+            // il widget cerca esattamente jarvis_widget.json: se il sistema ha cambiato il nome, lo riporto
+            if (!Widget.FILE.equals(name)) {
+                try {
+                    Uri renamed = android.provider.DocumentsContract.renameDocument(getContentResolver(), wu, Widget.FILE);
+                    if (renamed != null) {
+                        wu = renamed;
+                        try {
+                            getContentResolver().takePersistableUriPermission(wu,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        } catch (Exception ignored) {}
+                    }
+                    name = displayName(wu, "");
+                } catch (Exception ignored) {}
+            }
+            store.setWidget(wu.toString(), name, getContentResolver().getType(wu));
+            toast(Widget.FILE.equals(name) ? "File del widget collegato" : "Collegato, ma il nome è " + name);
             refresh();
         } else if (req == REQ_IMPORT) {
             final Context app = getApplicationContext();
@@ -338,7 +362,7 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private String displayName(Uri u) {
+    private String displayName(Uri u, String fallback) {
         Cursor c = null;
         try {
             c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null);
@@ -347,7 +371,7 @@ public class MainActivity extends Activity {
         } finally {
             if (c != null) c.close();
         }
-        return "jarvis_hub.json";
+        return fallback;
     }
 
     /** Colore per tipo di impegno del piano. */

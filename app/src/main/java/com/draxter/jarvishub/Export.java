@@ -35,7 +35,7 @@ public final class Export {
     private Export() {}
 
     public static final String SCHEMA = "jarvis.hub/1";
-    public static final String VERSION = "1.2";
+    public static final String VERSION = "1.3";
     static final int EXPORT_EVENTS = 400;
 
     private static HandlerThread thread;
@@ -341,6 +341,7 @@ public final class Export {
             writeFile(jsonFile(c), json);
             writeFile(mdFile(c), ex.optString("summary_it"));
             store.setExportAt(System.currentTimeMillis());
+            writeWidget(c, store);
             String uri = store.syncUri();
             if (uri != null) {
                 try {
@@ -354,6 +355,35 @@ public final class Export {
         } catch (Exception e) {
             store.log("hub", "Esportazione", false, "Esportazione non riuscita: " + e.getMessage());
             return null;
+        }
+    }
+
+    public static File widgetFile(Context c) { return new File(dir(c), Widget.FILE); }
+
+    /** Scrive jarvis_widget.json in locale e, se è stato scelto, nel file su Google Drive. */
+    static void writeWidget(Context c, HubStore store) {
+        String txt;
+        try {
+            txt = Widget.text(Widget.build(store, System.currentTimeMillis()));
+        } catch (Exception e) {
+            store.setWidgetResult(false, "calcolo non riuscito: " + e.getMessage(), 0);
+            return;
+        }
+        int bytes = txt.getBytes(HubStore.UTF8).length;
+        if (bytes > Widget.MAX_BYTES) {
+            store.setWidgetResult(false, "file troppo grande (" + bytes + " byte)", bytes);
+            return;
+        }
+        try {
+            writeFile(widgetFile(c), txt);
+        } catch (IOException ignored) {}
+        String uri = store.widgetUri();
+        if (uri == null) return;
+        try {
+            writeUri(c, Uri.parse(uri), txt);
+            store.setWidgetResult(true, null, bytes);
+        } catch (Exception e) {
+            store.setWidgetResult(false, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(), bytes);
         }
     }
 

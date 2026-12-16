@@ -38,6 +38,12 @@ public final class PlanReader {
         HubStore store = new HubStore(ctx);
         try {
             JSONObject snap = read(ctx, store.calendarAll());
+            try {
+                JSONObject exam = nextExam(ctx, System.currentTimeMillis());
+                if (exam != null) snap.put("next_exam", exam);
+            } catch (Exception ignored) {
+                // senza esame il piano resta valido
+            }
             JSONObject cur = new JSONObject();
             cur.put("source", "calendar");
             cur.put("app", "Google Calendar");
@@ -56,6 +62,45 @@ public final class PlanReader {
             store.log("calendar", "Google Calendar", false, "Lettura del calendario non riuscita: " + e.getMessage());
             return false;
         }
+    }
+
+    public static final int EXAM_DAYS = 120;
+
+    /**
+     * Il primo evento futuro (entro 120 giorni) con "ESAME" maiuscolo nel titolo: {title, start_ms}, o null.
+     * Il maiuscolo evita di prendere i blocchi tipo "Ripasso per l'esame".
+     */
+    static JSONObject nextExam(Context ctx, long now) throws JSONException {
+        Uri.Builder ub = CalendarContract.Instances.CONTENT_URI.buildUpon();
+        ContentUris.appendId(ub, now);
+        ContentUris.appendId(ub, now + EXAM_DAYS * 24L * 3600_000L);
+        String[] proj = {CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY};
+        Cursor c = ctx.getContentResolver().query(ub.build(), proj,
+                CalendarContract.Instances.TITLE + " LIKE ?", new String[]{"%esame%"}, CalendarContract.Instances.BEGIN + " ASC");
+        if (c == null) return null;
+        try {
+            while (c.moveToNext()) {
+                String title = c.getString(0);
+                if (title == null || !title.contains("ESAME")) continue;
+                long s = c.getLong(1);
+                if (c.getInt(2) == 1) {
+                    Calendar u = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+                    u.setTimeInMillis(s);
+                    Calendar loc = Calendar.getInstance();
+                    loc.clear();
+                    loc.set(u.get(Calendar.YEAR), u.get(Calendar.MONTH), u.get(Calendar.DAY_OF_MONTH));
+                    s = loc.getTimeInMillis();
+                }
+                if (s <= now) continue; // già iniziato o passato
+                JSONObject o = new JSONObject();
+                o.put("title", Derive.cleanTitle(title));
+                o.put("start_ms", s);
+                return o;
+            }
+        } finally {
+            c.close();
+        }
+        return null;
     }
 
     static JSONObject read(Context ctx, boolean all) throws JSONException {

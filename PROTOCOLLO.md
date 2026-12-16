@@ -237,3 +237,47 @@ L'hub la riscrive ogni volta che arrivano dati, ogni 3 ore e a ogni apertura del
 `derived` contiene i numeri già calcolati, pronti per un'app. `sources` contiene i dati originali, al massimo 400 eventi per fonte (`events_truncated` dice quanti ne sono stati tolti). `summary_it` è il testo pensato per Claude.
 
 Record delle skill: per le tenute conta il tempo massimo. Per la one arm pull-up conta l'elastico più leggero (meno kg è meglio). Per gli esercizi con carico l'hub usa l'1RM stimato con la formula di Epley.
+
+---
+
+## 5. File per il widget `jarvis.widget/1` (dalla versione 1.3)
+
+Per il widget Android di Claude l'hub scrive anche un file leggero, **`jarvis_widget.json`**, nella cartella `Jarvis` di Google Drive. Si collega nella scheda **DATI**, riquadro "Widget di Claude":
+- **CREA IN DRIVE/JARVIS** crea il file con tipo MIME `text/plain`, così il connettore Drive lo legge come testo. Se Android cambia il nome, l'hub prova a riportarlo esattamente a `jarvis_widget.json`.
+- **SCEGLI ESISTENTE** collega il file che c'è già. Usalo per non creare un secondo file con lo stesso nome.
+
+Il riquadro mostra quando il file è stato scritto l'ultima volta, il nome, il tipo e la dimensione, e avvisa se il nome o il tipo sono sbagliati.
+
+L'hub riscrive il file ogni volta che arrivano dati (anche a fine sessione di Focus), ogni 3 ore, a ogni apertura dell'app e quando cambi i capitoli fatti. Una copia sta sempre anche in `Android/data/com.draxter.jarvishub/files/jarvis_widget.json`. Il file pesa al massimo 4 KB: oltre quella soglia l'hub non lo scrive e segnala l'errore.
+
+```json
+{
+  "schema": "jarvis.widget/1",
+  "generated_at": "2026-12-16T18:30:00+01:00",
+  "generated_at_ms": 1765906200000,
+  "exam": { "title": "ESAME semestre filtro", "start_ms": 1799661600000, "start_iso": "2027-01-11T11:00:00+01:00" },
+  "today": { "sec": 5400, "goal_min": 300, "pct": 30 },
+  "week": { "sec": 12600, "planned_sec": 36000, "pct": 35 },
+  "program": { "has_data": true, "done": 40, "total": 98, "pct": 41,
+               "subjects": [ { "name": "Biologia", "done": 20, "total": 42 },
+                             { "name": "Fisica", "done": 12, "total": 27 },
+                             { "name": "Chimica", "done": 8, "total": 29 } ] },
+  "streak_days": 4
+}
+```
+
+| Campo | Come si calcola |
+|---|---|
+| `exam` | Primo evento **futuro** di Google Calendar, fino a 120 giorni avanti, con `ESAME` (maiuscolo) nel titolo. Il prefisso `[Jarvis …]` viene tolto dal titolo. Gli eventi già iniziati non contano. `null` se non c'è nessun esame |
+| `today` | `sec`: secondi studiati oggi, telefono e PC insieme (come `derived.study`). `goal_min`: obiettivo di Focus. `pct` = sec / (goal_min × 60) × 100 |
+| `week` | `sec`: secondi studiati da lunedì. `planned_sec`: durata dei blocchi con tag `studio` nel piano di questa settimana. `pct` = sec / planned_sec × 100, `null` se planned_sec è 0 |
+| `program` | Capitoli fatti del programma del secondo appello (Biologia 42, Fisica 27, Chimica 29). Se Jarvis Studio Link manda `snapshot.program.subjects` (vedi sotto) valgono quelli; altrimenti valgono quelli segnati con +1/−1 nella scheda STUDIO, sezione "Programma". `has_data` è `false` finché non c'è nessun dato |
+| `streak_days` | Giorni di fila con almeno 25 minuti di studio (come `derived.study.streak_days`) |
+
+Tutte le percentuali sono interi arrotondati, senza limite a 100. Il file non contiene altri campi né altri dati personali.
+
+**Capitoli da Jarvis Studio Link (facoltativo).** Studio Link può aggiungere al suo `snapshot` questo oggetto:
+```json
+"program": { "subjects": [ { "name": "Biologia", "done": 20, "total": 42 }, { "name": "Fisica", "done": 12, "total": 27 }, { "name": "Chimica", "done": 8, "total": 29 } ] }
+```
+Ogni materia deve avere `name`, `done` e `total` maggiore di 0. Quando arriva, la sezione "Programma" della scheda STUDIO mostra quei numeri e nasconde i pulsanti +1/−1. Gli argomenti interrogati (`topics_asked`) non vengono usati come capitoli fatti, perché misurano un'altra cosa.

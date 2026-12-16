@@ -109,6 +109,33 @@ public final class HubStore {
         e.apply();
     }
 
+    // ---- file per il widget (jarvis_widget.json su Google Drive)
+    public String widgetUri() { return sp.getString("widget_uri", null); }
+    public String widgetName() { return sp.getString("widget_name", ""); }
+    public String widgetMime() { return sp.getString("widget_mime", ""); }
+    public void setWidget(String uri, String name, String mime) {
+        sp.edit().putString("widget_uri", uri).putString("widget_name", name == null ? "" : name)
+                .putString("widget_mime", mime == null ? "" : mime)
+                .remove("widget_err").remove("widget_at").remove("widget_bytes").apply();
+    }
+
+    public long widgetAt() { return sp.getLong("widget_at", 0L); }
+    public int widgetBytes() { return sp.getInt("widget_bytes", 0); }
+    public String widgetError() { return sp.getString("widget_err", null); }
+    public void setWidgetResult(boolean ok, String err, int bytes) {
+        SharedPreferences.Editor e = sp.edit();
+        if (ok) e.putLong("widget_at", System.currentTimeMillis()).putInt("widget_bytes", bytes).remove("widget_err");
+        else e.putString("widget_err", err == null ? "errore" : err);
+        e.apply();
+    }
+
+    // ---- programma del secondo appello, segnato a mano nella scheda STUDIO
+    public boolean programSet() { return sp.getBoolean("program_set", false); }
+    public int programDone(String subject) { return sp.getInt("program_" + subject, 0); }
+    public void setProgramDone(String subject, int done) {
+        sp.edit().putInt("program_" + subject, Math.max(0, done)).putBoolean("program_set", true).apply();
+    }
+
     public long exportAt() { return sp.getLong("export_at", 0L); }
     public void setExportAt(long t) { sp.edit().putLong("export_at", t).apply(); }
 

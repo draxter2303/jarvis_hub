@@ -31,6 +31,7 @@ final class TabData {
         col.addView(title);
         col.addView(Ui.note(a, "Dove arrivano e dove vanno i dati di Jarvis."));
         col.addView(outCard(a), Ui.lp(a, 18));
+        col.addView(widgetCard(a), Ui.lp(a, 14));
         col.addView(serverCard(a), Ui.lp(a, 14));
         col.addView(appsCard(a), Ui.lp(a, 14));
         col.addView(sourcesCard(a), Ui.lp(a, 14));
@@ -170,6 +171,111 @@ final class TabData {
         i.putExtra(Intent.EXTRA_TITLE, "jarvis_hub.json");
         try {
             a.startActivityForResult(i, MainActivity.REQ_SYNC);
+        } catch (Exception e) {
+            a.toast("Nessuna app per scegliere i file");
+        }
+    }
+
+    // ---------------------------------------------------------------- file per il widget
+    static View widgetCard(final MainActivity a) {
+        LinearLayout c = Ui.card(a);
+        c.addView(Ui.header(a, "WIDGET DI CLAUDE · " + Widget.FILE.toUpperCase(Locale.ITALIAN)));
+        String uri = a.store.widgetUri();
+        if (uri == null) {
+            c.addView(Ui.text(a, "Non collegato", 18, Ui.DIM, Ui.LIGHT));
+            c.addView(Ui.note(a, "Il widget di Claude legge " + Widget.FILE + " dalla cartella \"Jarvis\" del tuo Google Drive: esame, studio di oggi e della settimana, capitoli del programma. "
+                    + "Crealo una volta lì dentro: l'hub lo riscrive a ogni nuovo dato, ogni 3 ore e a ogni apertura. Se c'è già, sceglilo invece di crearne un altro."));
+            LinearLayout r = Ui.row(a);
+            TextView mk = Ui.chip(a, "CREA IN DRIVE/JARVIS", Ui.LIME);
+            a.click(mk, new Runnable() {
+                @Override
+                public void run() { pickWidgetFile(a, true); }
+            });
+            TextView op = Ui.chip(a, "SCEGLI ESISTENTE", Ui.CYAN);
+            a.click(op, new Runnable() {
+                @Override
+                public void run() { pickWidgetFile(a, false); }
+            });
+            r.addView(mk, Ui.weight(a, 1, 3));
+            r.addView(op, Ui.weight(a, 1, 3));
+            c.addView(r, Ui.lp(a, 12));
+        } else {
+            String err = a.store.widgetError();
+            long at = a.store.widgetAt();
+            String name = a.store.widgetName().isEmpty() ? Widget.FILE : a.store.widgetName();
+            TextView big = Ui.text(a, err != null ? "Errore di scrittura" : (at > 0 ? "Scritto " + Ui.when(at) : "In attesa della prima scrittura"),
+                    18, err != null ? Ui.RED : (at > 0 ? Ui.LIME : Ui.AMBER), Ui.LIGHT);
+            c.addView(big);
+            c.addView(Ui.kv(a, "File", name, name.equals(Widget.FILE) ? Ui.TEXT : Ui.AMBER));
+            String mime = a.store.widgetMime();
+            c.addView(Ui.kv(a, "Tipo", mime.isEmpty() ? "?" : mime, Widget.MIME.equals(mime) ? Ui.TEXT : Ui.AMBER));
+            if (a.store.widgetBytes() > 0) c.addView(Ui.kv(a, "Dimensione", a.store.widgetBytes() + " byte su " + Widget.MAX_BYTES, Ui.TEXT));
+            if (!name.equals(Widget.FILE)) {
+                TextView w = Ui.note(a, "Il nome non è esattamente " + Widget.FILE + ": il widget non lo troverà. Rinominalo in Drive o crealo di nuovo.");
+                w.setTextColor(Ui.AMBER);
+                c.addView(w);
+            }
+            if (!mime.isEmpty() && !Widget.MIME.equals(mime)) {
+                TextView w = Ui.note(a, "Il file è di tipo " + mime + " invece di " + Widget.MIME + ": il connettore Drive potrebbe non leggerlo come testo. Meglio crearlo da qui.");
+                w.setTextColor(Ui.AMBER);
+                c.addView(w);
+            }
+            if (err != null) {
+                TextView e = Ui.note(a, "Non riesco a scrivere il file: " + err + ". Collegalo di nuovo.");
+                e.setTextColor(Ui.RED);
+                c.addView(e);
+            }
+            LinearLayout rr = Ui.row(a);
+            TextView now = Ui.chip(a, "SCRIVI ORA", Ui.LIME);
+            a.click(now, new Runnable() {
+                @Override
+                public void run() {
+                    a.toast("Scrivo " + Widget.FILE + "…");
+                    a.refresh();
+                }
+            });
+            TextView un = Ui.chip(a, "SCOLLEGA", Ui.DIM);
+            a.click(un, new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        a.getContentResolver().releasePersistableUriPermission(Uri.parse(a.store.widgetUri()),
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    } catch (Exception ignored) {}
+                    a.store.setWidget(null, null, null);
+                    a.rebuild();
+                }
+            });
+            rr.addView(now, Ui.weight(a, 1, 3));
+            rr.addView(un, Ui.weight(a, 1, 3));
+            c.addView(rr, Ui.lp(a, 12));
+        }
+        try {
+            JSONObject p = Widget.program(a.store);
+            c.addView(Ui.note(a, "Contenuto: oggi " + Fmt.hm(a.m.study.optLong("today_sec")) + " · capitoli "
+                    + (p.optBoolean("has_data") ? p.optInt("done") + "/" + p.optInt("total") : "non segnati (scheda STUDIO)")
+                    + " · copia locale in Android/data/com.draxter.jarvishub/files/" + Widget.FILE));
+        } catch (Exception ignored) {}
+        return c;
+    }
+
+    /** create = crea il file nuovo (tipo text/plain), altrimenti apre quello che c'è già in Drive. */
+    static void pickWidgetFile(final MainActivity a, boolean create) {
+        Intent i;
+        if (create) {
+            i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.setType(Widget.MIME);
+            i.putExtra(Intent.EXTRA_TITLE, Widget.FILE);
+        } else {
+            i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.setType("*/*");
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{Widget.MIME, "application/json", "application/octet-stream"});
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        }
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            a.startActivityForResult(i, create ? MainActivity.REQ_WIDGET_NEW : MainActivity.REQ_WIDGET_OPEN);
         } catch (Exception e) {
             a.toast("Nessuna app per scegliere i file");
         }

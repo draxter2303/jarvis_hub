@@ -30,6 +30,7 @@ Il codice è Java 8 senza librerie esterne e senza lambda, così si compila con 
 |---|---|
 | `MainActivity` | Cinque schede con barra in basso: Oggi, Studio, Allenamento, Piano, Dati |
 | `TabToday` … `TabData` | Contenuto di ogni scheda (anelli, grafici, storici, invio dati) |
+| `Widget` | Il file leggero `jarvis_widget.json` (`jarvis.widget/1`) per il widget Android di Claude |
 | `History` | Storici e progressi: studio per giorno/settimana/materia, serie delle skill, record, piano vs fatto |
 | `Charts` | Grafici disegnati a mano: barre, linee, anelli, calendario a quadretti, barre a strati |
 | `DetailActivity` | Dettaglio di una fonte con il JSON grezzo |

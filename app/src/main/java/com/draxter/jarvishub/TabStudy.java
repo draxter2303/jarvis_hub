@@ -32,6 +32,7 @@ final class TabStudy {
         col.addView(Ui.note(a, st.has ? "Da Jarvis Focus" + (both ? " (telefono e PC)" : "") + " · aggiornato " + Ui.when(st.updatedAt) : "Fonte: Jarvis Focus e Jarvis Focus PC"));
 
         if (m.archive.optBoolean("has_data")) col.addView(archiveCard(a, m.archive), Ui.lp(a, 16));
+        col.addView(programCard(a), Ui.lp(a, 14));
 
         if (!st.has) {
             col.addView(Ui.empty(a, "Nessuna sessione ancora",
@@ -214,6 +215,69 @@ final class TabStudy {
         java.util.Calendar c = java.util.Calendar.getInstance();
         c.setTimeInMillis(ms);
         return (c.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7;
+    }
+
+    /** Capitoli fatti del programma del secondo appello (per il widget e per i progressi). */
+    static View programCard(final MainActivity a) {
+        LinearLayout c = Ui.card(a);
+        c.addView(Ui.header(a, "PROGRAMMA · SECONDO APPELLO"));
+        JSONObject p;
+        try {
+            p = Widget.program(a.store);
+        } catch (Exception e) {
+            c.addView(Ui.note(a, "Programma non disponibile."));
+            return c;
+        }
+        final boolean link = Widget.fromStudioLink(a.store);
+        LinearLayout top = Ui.row(a);
+        top.addView(Ui.text(a, p.optInt("done") + "/" + p.optInt("total") + " capitoli", 22, Ui.TEXT, Ui.LIGHT), Ui.weight(a, 1, 0));
+        top.addView(Ui.text(a, p.optInt("pct") + "%", 16, Ui.LIME, Ui.MONO_B));
+        c.addView(top);
+        c.addView(Ui.progress(a, p.optInt("pct") / 100f, Ui.LIME));
+        JSONArray subs = p.optJSONArray("subjects");
+        if (subs != null) for (int i = 0; i < subs.length(); i++) {
+            final JSONObject s = subs.optJSONObject(i);
+            final int done = s.optInt("done"), tot = s.optInt("total");
+            int col = Charts.PALETTE[(i + 1) % Charts.PALETTE.length];
+            LinearLayout r = Ui.row(a);
+            r.setPadding(0, a.dp(14), 0, 0);
+            LinearLayout t = Ui.column(a);
+            t.addView(Ui.text(a, s.optString("name"), 15, Ui.TEXT, Ui.LIGHT));
+            TextView n = Ui.text(a, done + " / " + tot + "  ·  " + (tot > 0 ? Math.round(done * 100.0 / tot) : 0) + "%", 11, col, Ui.MONO_B);
+            n.setPadding(0, a.dp(4), 0, 0);
+            t.addView(n);
+            r.addView(t, Ui.weight(a, 1, 0));
+            if (!link) {
+                TextView minus = Ui.chip(a, "−1", Ui.DIM);
+                a.click(minus, new Runnable() {
+                    @Override
+                    public void run() { setProgram(a, s.optString("name"), done - 1, tot); }
+                });
+                TextView plus = Ui.chip(a, "+1", Ui.LIME);
+                a.click(plus, new Runnable() {
+                    @Override
+                    public void run() { setProgram(a, s.optString("name"), done + 1, tot); }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(a.dp(52), LinearLayout.LayoutParams.WRAP_CONTENT);
+                r.addView(minus, lp);
+                LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(a.dp(52), LinearLayout.LayoutParams.WRAP_CONTENT);
+                lp2.leftMargin = a.dp(6);
+                r.addView(plus, lp2);
+            }
+            c.addView(r);
+            c.addView(Ui.progress(a, tot > 0 ? done / (float) tot : 0, col));
+        }
+        c.addView(Ui.note(a, link ? "Capitoli mandati da Jarvis Studio Link sul PC."
+                : (p.optBoolean("has_data") ? "Segna +1 quando finisci un capitolo. Lo vede anche il widget di Claude."
+                : "Segna +1 quando finisci un capitolo: il conteggio va nel widget di Claude.")));
+        return c;
+    }
+
+    private static void setProgram(MainActivity a, String name, int done, int tot) {
+        if (done < 0 || done > tot) return;
+        a.store.setProgramDone(name, done);
+        Export.scheduleWrite(a);
+        a.rebuild();
     }
 
     /** Progressi del sistema di studio in Claude Code (mandati da Jarvis Studio Link sul PC). */
