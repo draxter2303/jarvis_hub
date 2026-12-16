@@ -18,6 +18,7 @@ import org.json.JSONObject;
  *   insert(.../packets, {json: "..."})    → .../packets/ok | /pending | /error
  *   query(.../snapshot)                   → una riga, colonna "json": l'esportazione completa
  *   query(.../summary)                    → una riga, colonna "text": il riassunto in italiano
+ *   query(.../day)                        → una riga, colonna "json": la giornata di oggi (jarvis.day/1)
  *
  * Solo le app autorizzate possono scrivere o leggere: le app Jarvis lo sono già,
  * le altre restano "in attesa" finché non le autorizzi dalla dashboard.
@@ -99,6 +100,11 @@ public class HubProvider extends ContentProvider {
                 JSONObject ex = Export.build(getContext());
                 MatrixCursor c = new MatrixCursor(new String[]{"json"});
                 c.addRow(new Object[]{ex.toString()});
+                return c;
+            }
+            if ("day".equals(path)) {
+                MatrixCursor c = new MatrixCursor(new String[]{"json"});
+                c.addRow(new Object[]{Day.now(new HubStore(getContext())).toString()});
                 return c;
             }
             if ("summary".equals(path)) {

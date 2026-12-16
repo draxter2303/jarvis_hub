@@ -127,7 +127,7 @@ Sotto c'è `ContentResolver.call(content://com.draxter.jarvishub.data, "packet",
       <provider android:authorities="com.draxter.jarvishub.data" />
   </queries>
   ```
-- Anche **leggere** funziona: `query(content://com.draxter.jarvishub.data/snapshot)` restituisce una riga con la colonna `json` (l'esportazione completa), e `/summary` restituisce la colonna `text`.
+- Anche **leggere** funziona: `query(content://com.draxter.jarvishub.data/snapshot)` restituisce una riga con la colonna `json` (l'esportazione completa), `/day` la giornata di oggi (colonna `json`) e `/summary` la colonna `text`.
 
 ### Dove agganciarlo nelle app esistenti
 
@@ -192,6 +192,7 @@ Si accende dalla dashboard, riquadro **Server Wi-Fi**. Resta attivo con una noti
 | GET | `/api/v1/snapshot` | sì | esportazione `jarvis.hub/1` |
 | GET | `/api/v1/summary` | sì | riassunto in italiano (Markdown) |
 | GET | `/api/v1/sources/{nome}` | sì | una fonte (`focus`, `training`, `calendar`, ...) |
+| GET | `/api/v1/day` | sì | giornata di oggi `jarvis.day/1` (sezione 6) |
 | POST | `/api/v1/packet` | sì | `{"status":"ok"\|"error","message":...}` |
 
 - **Codice:** header `Authorization: Bearer ABCDE-FGHJK` oppure `?token=ABCDEFGHJK` (il trattino è facoltativo). NUOVO CODICE lo cambia.
@@ -281,3 +282,59 @@ Tutte le percentuali sono interi arrotondati, senza limite a 100. Il file non co
 "program": { "subjects": [ { "name": "Biologia", "done": 20, "total": 42 }, { "name": "Fisica", "done": 12, "total": 27 }, { "name": "Chimica", "done": 8, "total": 29 } ] }
 ```
 Ogni materia deve avere `name`, `done` e `total` maggiore di 0. Quando arriva, la sezione "Programma" della scheda STUDIO mostra quei numeri e nasconde i pulsanti +1/−1. Gli argomenti interrogati (`topics_asked`) non vengono usati come capitoli fatti, perché misurano un'altra cosa.
+
+---
+
+## 6. Giornata `jarvis.day/1` (dalla versione 1.4)
+
+La **GIORNATA** risponde a due domande: *a che punto sono di oggi* e *cosa ho fatto oggi*. L'hub la calcola mettendo insieme quello che mandano **tutte** le app Jarvis (Focus, Focus PC, Diario, Studio Link, Sveglia, Voce, Voce PC e qualsiasi altra fonte). Serve soprattutto a **Jarvis Voce** e **Jarvis Voce PC**, che la leggono per rispondere a «a che punto sono?», «cosa ho fatto oggi?», «com'è andata la giornata?» e la passano a Claude quando serve.
+
+Dove si trova:
+- `derived.day` nell'esportazione `jarvis.hub/1` (quindi anche in `jarvis_hub.json` su Drive);
+- `GET /api/v1/day` sul server Wi-Fi (più leggera dell'esportazione intera);
+- `query(content://com.draxter.jarvishub.data/day)`: una riga, colonna `json`;
+- nella dashboard, scheda **OGGI**, riquadro **GIORNATA · REGISTRO DELLE APP**;
+- in Jarvis Desktop, scheda **GIORNATA** (la calcola anche da solo con `jarvis_core/day.py`, con le stesse regole, aggiungendo il registro locale del PC).
+
+```json
+{
+  "schema": "jarvis.day/1",
+  "date": "2026-12-16", "weekday": "MER", "now_ms": 1765922760000, "now": "23:06", "phase": "sera",
+  "plan": {
+    "from": "calendar",
+    "items": [ { "start": "09:00", "end": "11:00", "title": "Studio Biologia", "tag": "studio", "status": "fatto", "focus_sec": 6000 },
+               { "start": "18:00", "end": "19:30", "title": "Front lever", "tag": "allenamento", "status": "saltato" } ],
+    "total": 5, "passed": 5, "done": 4, "skipped": 1, "left": 0, "pct": 100,
+    "current": null, "next": null, "next_in_min": 0
+  },
+  "study": { "sec": 15600, "goal_min": 300, "pct": 87, "planned_sec": 18000, "sessions": 4, "distractions": 1, "running": null },
+  "training": { "sessions": 0, "done": false },
+  "timeline": [
+    { "id": "focus:f_1765872000000", "at": 1765872000000, "time": "09:00", "end_time": "10:50", "source": "focus", "app": "Jarvis Focus",
+      "device": "telefono", "kind": "studio", "title": "Biologia", "detail": "Studio 2h · 1h 40m di concentrazione", "text": "Biologia — Studio 2h · 1h 40m di concentrazione" },
+    { "id": "voce_pc:vpc_act_1765900000000", "at": 1765900000000, "time": "16:46", "source": "voce_pc", "app": "Jarvis Voce PC",
+      "device": "pc", "kind": "azione", "title": "Timer di 25 minuti", "text": "Timer di 25 minuti" }
+  ],
+  "counts": { "focus": 3, "focus_pc": 1, "studio": 2, "voce_pc": 1 },
+  "last": { "...": "ultima riga del registro" },
+  "summary_it": "Sono le 23:06. Piano: 5 impegni su 5 passati (4 fatti, 1 saltato). Per oggi gli impegni sono finiti. Studio: 4h 20m su 5h 00m (87%), 4 sessioni. Allenamento non ancora registrato. 7 attività registrate dalle app Jarvis."
+}
+```
+
+| Campo | Regola |
+|---|---|
+| `plan.items[].status` | `da_fare` (non è ancora iniziato), `in_corso`, poi, a impegno finito: per `studio` **fatto** se le sessioni di Focus (telefono o PC) sovrapposte valgono almeno 25 minuti (o metà del blocco, se è più corto), **parziale** se meno, **saltato** se zero; per `allenamento` **fatto** se oggi c'è una sessione del Diario, altrimenti **saltato**; per gli altri tag **passato**. Gli eventi "tutto il giorno" non contano |
+| `plan.done` | impegni `fatto` + `passato`. `passed` = impegni già finiti, `pct` = passed / total |
+| `study` | Come `derived.study` (telefono e PC insieme). `planned_sec` = durata dei blocchi `studio` di oggi. `running` = sessione in corso, tolta se è finita da più di 15 minuti |
+| `timeline` | Eventi di oggi di **tutte** le fonti tranne `calendar` e `plan`, in ordine di tempo, al massimo gli ultimi 80. Le sessioni `mirror` di Focus PC non compaiono (sono già quelle del telefono). `kind`: `studio`, `allenamento`, `ripasso` (Studio Link), `nota`, `azione` (Voce), `sveglia`, `attivita` |
+| `summary_it` | Due o tre frasi già pronte da leggere ad alta voce |
+
+### Come far comparire un'attività nel registro
+
+Basta mandare all'hub un evento con data di oggi (`start` in millisecondi o `date`) e un `id`. L'hub sa già leggere le sessioni di Focus, gli allenamenti del Diario, le interrogazioni di Studio Link (`type: quiz`) e le note di Voce (`type: note`). Per tutto il resto usa, nell'ordine, `log`, `title`, `text`, `label`, `name`. Il campo **`log`** (una frase breve) vale per qualsiasi fonte e diventa il dettaglio della riga.
+
+Le app vocali mandano le azioni che fanno come eventi `action`:
+```json
+{ "id": "va_1765900000000", "type": "action", "start": 1765900000000, "action": "timer", "log": "Timer di 25 minuti" }
+```
+`action` può valere `timer`, `sveglia`, `promemoria`, `evento`, `nota`, `apri`, `condividi` o `chiedi`. Jarvis Voce usa la fonte `voce`, Jarvis Voce PC la fonte `voce_pc`. Le domande non vengono registrate parola per parola: `chiedi` dice solo l'argomento (per esempio «Domanda sullo studio»).

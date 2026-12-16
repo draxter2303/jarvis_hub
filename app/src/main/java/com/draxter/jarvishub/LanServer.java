@@ -36,6 +36,7 @@ import java.util.concurrent.Executors;
  *   GET  /api/v1/snapshot            → esportazione completa jarvis.hub/1
  *   GET  /api/v1/summary             → riassunto in italiano (Markdown)
  *   GET  /api/v1/sources/{nome}      → una singola fonte
+ *   GET  /api/v1/day                 → giornata di oggi (jarvis.day/1): piano, studio, registro delle app
  *   POST /api/v1/packet              → manda dati all'hub (pacchetto jarvis.packet/1)
  *
  * Tutto tranne /ping richiede il codice: header "Authorization: Bearer CODICE" oppure ?token=CODICE.
@@ -174,7 +175,7 @@ public final class LanServer {
             o.put("device", Build.MANUFACTURER + " " + Build.MODEL);
             o.put("auth", "Authorization: Bearer <codice> oppure ?token=<codice>");
             o.put("endpoints", new org.json.JSONArray(
-                    "[\"GET /api/v1/snapshot\",\"GET /api/v1/summary\",\"GET /api/v1/sources/{nome}\",\"POST /api/v1/packet\"]"));
+                    "[\"GET /api/v1/snapshot\",\"GET /api/v1/summary\",\"GET /api/v1/sources/{nome}\",\"GET /api/v1/day\",\"POST /api/v1/packet\"]"));
             send(out, 200, "application/json", o.toString(1));
             return;
         }
@@ -192,6 +193,8 @@ public final class LanServer {
             send(out, 200, "application/json", Export.build(ctx).toString(1));
         } else if (method.equals("GET") && path.equals("/api/v1/summary")) {
             send(out, 200, "text/markdown", Export.build(ctx).optString("summary_it"));
+        } else if (method.equals("GET") && path.equals("/api/v1/day")) {
+            send(out, 200, "application/json", Day.now(store).toString(1));
         } else if (method.equals("GET") && path.startsWith("/api/v1/sources/")) {
             String name = path.substring("/api/v1/sources/".length());
             JSONObject src = store.source(name);

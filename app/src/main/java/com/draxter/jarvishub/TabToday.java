@@ -49,15 +49,11 @@ final class TabToday {
         rr.addView(ring(a, wc / 6f, wc + "/6", "ALLENAM.", wc >= 6 ? Ui.LIME : Ui.CYAN,
                 m.ht.has ? "questa settimana" : "nessun dato"), Ui.weight(a, 1, 2));
         JSONArray today = MainActivity.arr(m.plan, "today");
-        int done = 0, tot = 0;
-        for (int i = 0; i < today.length(); i++) {
-            JSONObject it = today.optJSONObject(i);
-            if (it == null || it.optBoolean("all_day")) continue;
-            tot++;
-            if (it.optLong("end_ms", 0) > 0 && m.now >= it.optLong("end_ms")) done++;
-        }
+        JSONObject dp = m.day.optJSONObject("plan");
+        int done = dp == null ? 0 : dp.optInt("done"), tot = dp == null ? 0 : dp.optInt("total");
+        int skipped = dp == null ? 0 : dp.optInt("skipped");
         rr.addView(ring(a, tot == 0 ? 0 : done / (float) tot, done + "/" + tot, "PIANO", done == tot && tot > 0 ? Ui.LIME : Ui.AMBER,
-                tot == 0 ? "niente oggi" : "impegni passati"), Ui.weight(a, 1, 2));
+                tot == 0 ? "niente oggi" : (skipped > 0 ? skipped + " saltati" : "impegni fatti")), Ui.weight(a, 1, 2));
         rings.addView(rr);
         col.addView(rings, Ui.lp(a, 18));
 
@@ -78,12 +74,18 @@ final class TabToday {
                 int tc = MainActivity.tagColor(tag);
                 int bar = liveNow ? Ui.LIME : (isNext ? Ui.CYAN : (past ? Ui.LINE : tc));
                 String time = it.optBoolean("all_day") ? "TUTTO IL GIORNO" : it.optString("start") + "–" + it.optString("end");
-                String right = liveNow ? "IN CORSO" : (isNext ? "TRA " + Fmt.hm(Math.max(0, (s - m.now) / 1000)).toUpperCase(Locale.ITALIAN) : (past ? "✓" : ""));
+                String st = statusOf(m.day, it);
+                String right = liveNow ? "IN CORSO" : (isNext ? "TRA " + Fmt.hm(Math.max(0, (s - m.now) / 1000)).toUpperCase(Locale.ITALIAN)
+                        : (past ? ("saltato".equals(st) ? "SALTATO" : "parziale".equals(st) ? "IN PARTE" : "✓") : ""));
+                if (past && "saltato".equals(st)) bar = Ui.RED;
                 day.addView(Ui.barRow(a, bar, time + "  ·  " + MainActivity.tagName(tag).toUpperCase(Locale.ITALIAN), past ? Ui.DIM : tc,
                         it.optString("title"), past ? Ui.DIM : Ui.TEXT, right));
             }
         }
         col.addView(day, Ui.lp(a, 14));
+
+        // ---- giornata: quello che le app Jarvis hanno registrato oggi (lo leggono Jarvis Voce e Voce PC)
+        col.addView(dayCard(a, m.day), Ui.lp(a, 14));
 
         // ---- studio: ultimi 7 giorni
         if (m.hs.has) {
@@ -145,6 +147,89 @@ final class TabToday {
         });
         col.addView(claude, Ui.lp(a, 18));
         return col;
+    }
+
+    static boolean showAllLog;
+
+    /** Stato di un impegno del piano secondo la GIORNATA (fatto, saltato, ...), "" se non c'è. */
+    static String statusOf(JSONObject day, JSONObject it) {
+        JSONObject p = day == null ? null : day.optJSONObject("plan");
+        JSONArray its = p == null ? null : p.optJSONArray("items");
+        if (its == null) return "";
+        for (int i = 0; i < its.length(); i++) {
+            JSONObject o = its.optJSONObject(i);
+            if (o != null && o.optString("title").equals(it.optString("title")) && o.optString("start").equals(it.optString("start")))
+                return o.optString("status");
+        }
+        return "";
+    }
+
+    static int kindColor(String k) {
+        switch (k) {
+            case "studio": return Ui.CYAN;
+            case "allenamento": return Ui.LIME;
+            case "ripasso": return 0xFF7C9CFF;
+            case "nota": case "azione": return Ui.AMBER;
+            default: return Ui.DIM;
+        }
+    }
+
+    static String kindName(String k) {
+        switch (k) {
+            case "studio": return "STUDIO";
+            case "allenamento": return "ALLENAMENTO";
+            case "ripasso": return "SISTEMA DI STUDIO";
+            case "nota": return "NOTA";
+            case "azione": return "VOCE";
+            case "sveglia": return "SVEGLIA";
+            default: return "ATTIVITÀ";
+        }
+    }
+
+    private static View dayCard(final MainActivity a, JSONObject d) {
+        LinearLayout c = Ui.card(a);
+        JSONArray tl = MainActivity.arr(d, "timeline");
+        LinearLayout hr = Ui.row(a);
+        hr.addView(Ui.header(a, "GIORNATA · REGISTRO DELLE APP"), Ui.weight(a, 1, 0));
+        hr.addView(Ui.text(a, String.valueOf(tl.length()), 12, Ui.LIME, Ui.MONO_B));
+        c.addView(hr);
+        String sum = d.optString("summary_it");
+        if (!sum.isEmpty()) {
+            TextView t = Ui.text(a, sum, 13, Ui.TEXT, Ui.LIGHT);
+            t.setPadding(0, a.dp(8), 0, a.dp(4));
+            c.addView(t);
+        }
+        if (tl.length() == 0) {
+            c.addView(Ui.note(a, "Qui arrivano le sessioni di Focus (telefono e PC), gli allenamenti, le interrogazioni di Studio Link, "
+                    + "la Sveglia e le azioni di Jarvis Voce. Oggi non è ancora arrivato niente."));
+            return c;
+        }
+        int max = showAllLog ? tl.length() : Math.min(10, tl.length());
+        for (int i = tl.length() - 1; i >= tl.length() - max; i--) {
+            JSONObject o = tl.optJSONObject(i);
+            if (o == null) continue;
+            String kind = o.optString("kind");
+            int kc = kindColor(kind);
+            String time = o.optString("time") + (o.has("end_time") ? "–" + o.optString("end_time") : "");
+            String main = o.optString("title") + (o.optString("detail").isEmpty() ? "" : "\n" + o.optString("detail"));
+            c.addView(Ui.barRow(a, kc, time + "  ·  " + kindName(kind), kc, main, Ui.TEXT, "pc".equals(o.optString("device")) ? "PC" : "TEL"));
+        }
+        if (tl.length() > 10) {
+            TextView t = Ui.text(a, showAllLog ? "MOSTRA MENO ‹" : "TUTTA LA GIORNATA (" + tl.length() + ") ›", 10, Ui.CYAN, Ui.MONO_B);
+            t.setLetterSpacing(0.08f);
+            t.setPadding(0, a.dp(12), 0, 0);
+            t.setGravity(Gravity.END);
+            a.click(t, new Runnable() {
+                @Override
+                public void run() {
+                    showAllLog = !showAllLog;
+                    a.build();
+                }
+            });
+            c.addView(t);
+        }
+        c.addView(Ui.note(a, "Jarvis Voce e Jarvis Voce PC leggono questa sezione per sapere a che punto sei della giornata."));
+        return c;
     }
 
     static long sum(long[] v) {

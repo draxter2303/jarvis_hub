@@ -35,7 +35,7 @@ public final class Export {
     private Export() {}
 
     public static final String SCHEMA = "jarvis.hub/1";
-    public static final String VERSION = "1.3";
+    public static final String VERSION = "1.4";
     static final int EXPORT_EVENTS = 400;
 
     private static HandlerThread thread;
@@ -86,6 +86,7 @@ public final class Export {
         derived.put("notes", Derive.notes(store, 15));
         derived.put("training", Derive.training(store));
         derived.put("history", history(store, now));
+        derived.put("day", Day.compute(store, derived.getJSONObject("plan"), derived.getJSONObject("study"), now));
         out.put("derived", derived);
         out.put("summary_it", markdown(derived, now));
 
@@ -162,6 +163,7 @@ public final class Export {
         StringBuilder b = new StringBuilder();
         b.append("# Jarvis Hub · dati di Draxter\n");
         b.append("Aggiornato: ").append(new SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ITALIAN).format(new Date(now))).append("\n");
+        Day.markdown(b, d.optJSONObject("day"));
 
         // ---- piano
         JSONObject p = d.getJSONObject("plan");

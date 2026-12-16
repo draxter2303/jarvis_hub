@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     static final class Model {
         long now;
         JSONObject plan = new JSONObject(), study = new JSONObject(), training = new JSONObject(), archive = new JSONObject();
+        JSONObject day = new JSONObject();
         History.Study hs = new History.Study();
         History.Training ht = new History.Training();
         List<History.DayPlan> week;
@@ -123,6 +124,7 @@ public class MainActivity extends Activity {
             md.study = Derive.study(s);
             md.training = Derive.training(s);
             md.archive = Derive.archive(s);
+            md.day = Day.compute(s, md.plan, md.study, md.now);
             md.hs = History.study(s.studySource());
             md.ht = History.training(s.source("training"), md.now);
             md.week = History.week(md.plan.optJSONArray("week"), md.hs, md.ht, md.now);
