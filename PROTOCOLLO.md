@@ -326,7 +326,7 @@ Dove si trova:
 | `plan.items[].status` | `da_fare` (non è ancora iniziato), `in_corso`, poi, a impegno finito: per `studio` **fatto** se le sessioni di Focus (telefono o PC) sovrapposte valgono almeno 25 minuti (o metà del blocco, se è più corto), **parziale** se meno, **saltato** se zero; per `allenamento` **fatto** se oggi c'è una sessione del Diario, altrimenti **saltato**; per gli altri tag **passato**. Gli eventi "tutto il giorno" non contano |
 | `plan.done` | impegni `fatto` + `passato`. `passed` = impegni già finiti, `pct` = passed / total |
 | `study` | Come `derived.study` (telefono e PC insieme). `planned_sec` = durata dei blocchi `studio` di oggi. `running` = sessione in corso, tolta se è finita da più di 15 minuti |
-| `timeline` | Eventi di oggi di **tutte** le fonti tranne `calendar` e `plan`, in ordine di tempo, al massimo gli ultimi 80. Le sessioni `mirror` di Focus PC non compaiono (sono già quelle del telefono). `kind`: `studio`, `allenamento`, `ripasso` (Studio Link), `nota`, `azione` (Voce), `sveglia`, `attivita` |
+| `timeline` | Eventi di oggi di **tutte** le fonti tranne `calendar` e `plan`, in ordine di tempo, al massimo gli ultimi 80. Le sessioni `mirror` di Focus PC non compaiono (sono già quelle del telefono). `kind`: `studio`, `allenamento`, `ripasso` (Studio Link), `nota`, `azione` (Voce), `domanda` (comandi registrati da Jarvis Voce), `sveglia`, `attivita` |
 | `summary_it` | Due o tre frasi già pronte da leggere ad alta voce |
 
 ### Come far comparire un'attività nel registro

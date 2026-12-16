@@ -170,6 +170,7 @@ final class TabToday {
             case "allenamento": return Ui.LIME;
             case "ripasso": return 0xFF7C9CFF;
             case "nota": case "azione": return Ui.AMBER;
+            case "domanda": return Ui.DIM;
             default: return Ui.DIM;
         }
     }
@@ -181,6 +182,7 @@ final class TabToday {
             case "ripasso": return "SISTEMA DI STUDIO";
             case "nota": return "NOTA";
             case "azione": return "VOCE";
+            case "domanda": return "DOMANDA";
             case "sveglia": return "SVEGLIA";
             default: return "ATTIVITÀ";
         }

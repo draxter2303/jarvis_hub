@@ -213,7 +213,7 @@ public final class Day {
             title = "Nota";
             detail = e.optString("text");
         } else if (type.equals("command")) {
-            kind = "azione";
+            kind = "domanda"; // una domanda a Jarvis Voce: non è una cosa fatta, la conto a parte
             title = "Chiesto a Jarvis: " + e.optString("said", e.optString("intent", ""));
             detail = "";
         } else if (type.equals("action")) {
